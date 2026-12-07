@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { render } from '@testing-library/react-native';
+import { processColor } from 'react-native';
 import { ScreenEdgeFade, BOTTOM_FADE_HEIGHT } from '../ScreenEdgeFade';
 import { FADE_STOPS, horizontalFadeColors } from '../HorizontalFadeScrollView';
 
@@ -14,7 +15,7 @@ it('uses the existing seven-stop surface gradient in both vertical directions wi
   expect(bottom.props.pointerEvents).toBe('none');
   expect(top).toHaveStyle({ top: 0, height: 112 });
   expect(bottom).toHaveStyle({ bottom: 0, height: BOTTOM_FADE_HEIGHT });
-  expect(screen.getByTestId('screen-fade-gradient-top', options).props.colors).toEqual(horizontalFadeColors('#121212'));
-  expect(screen.getByTestId('screen-fade-gradient-bottom', options).props.colors).toEqual(horizontalFadeColors('#121212', true));
+  expect(screen.getByTestId('screen-fade-gradient-top', options).props.colors).toEqual(horizontalFadeColors('#121212').map(processColor));
+  expect(screen.getByTestId('screen-fade-gradient-bottom', options).props.colors).toEqual(horizontalFadeColors('#121212', true).map(processColor));
   expect(screen.getByTestId('screen-fade-gradient-bottom', options).props.locations).toEqual(FADE_STOPS);
 });
