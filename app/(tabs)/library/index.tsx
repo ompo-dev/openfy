@@ -17,7 +17,7 @@ export default function Library() {
       <ScreenEdgeFade edge="bottom" />
       <View testID="library-fixed-header" pointerEvents="box-none" style={styles.header}
         onLayout={({ nativeEvent }) => setMeasuredHeight(nativeEvent.layout.height)}>
-        <ScreenEdgeFade edge="top" height={headerHeight + HEADER_FADE_HEIGHT} solidHeight={headerHeight - 12} />
+        <ScreenEdgeFade edge="top" height={headerHeight + HEADER_FADE_HEIGHT} />
         <View style={styles.controls}><Header /></View>
       </View>
     </View>

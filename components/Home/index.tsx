@@ -432,7 +432,7 @@ export const Home = () => {
       </ScrollView>
       <ScreenEdgeFade edge="bottom" />
       <View testID="home-fixed-search" pointerEvents="box-none" style={[styles.fixedSearch, { paddingTop: searchTopInset }]}>
-        <ScreenEdgeFade edge="top" height={searchTopInset + 48 + HEADER_FADE_HEIGHT} solidHeight={searchTopInset + 48} />
+        <ScreenEdgeFade edge="top" height={searchTopInset + 48 + HEADER_FADE_HEIGHT} />
         <View style={styles.searchHeader}>
           <View style={styles.searchBox}>
             <Ionicons name="search" size={19} color="#9B9BA0" />
