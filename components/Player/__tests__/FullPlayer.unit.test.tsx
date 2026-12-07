@@ -636,6 +636,25 @@ describe('FullPlayer artist row and YouTube source', () => {
     })).toBeTruthy();
   });
 
+  it('scrolls beneath the fixed full-width header in normal and lyrics modes', async () => {
+    const screen = await mountPlayer();
+    const fixed = screen.getByTestId('player-fixed-header');
+    expect(fixed).toHaveStyle({ position: 'absolute', top: 0, left: 0, right: 0 });
+    expect(within(fixed).getByTestId('player-header-backdrop')).toHaveStyle({ top: 0, bottom: -52, left: 0, right: 0 });
+    await fireEvent(fixed, 'layout', { nativeEvent: { layout: { height: 96, width: 393, x: 0, y: 0 } } });
+    const verify = () => {
+      const scroll = screen.getByTestId('player-scroll-view');
+      expect(StyleSheet.flatten(scroll.props.contentContainerStyle).paddingTop).toBe(96);
+      expect(StyleSheet.flatten(scroll.props.style).marginTop).toBeUndefined();
+      expect(within(scroll).queryByTestId('player-fixed-header')).toBeNull();
+    };
+    verify();
+    await fireEvent.scroll(screen.getByTestId('player-scroll-view'), { nativeEvent: { contentOffset: { y: 72, x: 0 } } });
+    verify();
+    await fireEvent.press(screen.getByTestId('player-lyrics-toggle'));
+    verify();
+  });
+
   it('keeps one media area and places artist details after the controls in both modes', async () => {
     const screen = await mountPlayer();
     const mediaStyle = StyleSheet.flatten(screen.getByTestId('player-media-section').props.style);
@@ -784,7 +803,7 @@ describe('FullPlayer artist row and YouTube source', () => {
     const screen = await render(<FullPlayer visible onClose={jest.fn()} />);
     await fireEvent.press(screen.getByTestId('player-lyrics-toggle'));
     expect(screen.getByTestId('player-lyrics-viewport')).toBeTruthy();
-    expect(within(screen.getByTestId('player-header')).getByTestId('player-header-backdrop')).toBeTruthy();
+    expect(within(screen.getByTestId('player-fixed-header')).getByTestId('player-header-backdrop')).toBeTruthy();
     expect(within(screen.getByTestId('player-controls-block')).getByTestId('player-controls-backdrop')).toBeTruthy();
     expect(within(screen.getByTestId('player-lyrics-viewport')).queryByTestId('player-header-backdrop')).toBeNull();
     expect(within(screen.getByTestId('player-lyrics-viewport')).queryByTestId('player-controls-backdrop')).toBeNull();

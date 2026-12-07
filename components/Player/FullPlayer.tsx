@@ -83,6 +83,8 @@ const COVER_GAP = -16;
 const PREVIEW_SCRUB_LINE_HEIGHT = 21;
 const PLAYER_MEDIA_HEIGHT = COVER_SIZE + 18 + 42;
 const CHROME_OVERLAP = 52;
+const PLAYER_HEADER_TOP = Platform.OS === 'ios' ? 12 : 20;
+const INITIAL_HEADER_HEIGHT = PLAYER_HEADER_TOP + 17 + 44 + 12;
 
 type FullPlayerProps = {
   visible: boolean;
@@ -314,6 +316,7 @@ export const FullPlayer = ({ visible, onClose, miniArtworkRef }: FullPlayerProps
   const [isPlaylistPickerVisible, setIsPlaylistPickerVisible] =
     React.useState(false);
   const [isPlayerScrolled, setIsPlayerScrolled] = React.useState(false);
+  const [playerHeaderHeight, setPlayerHeaderHeight] = React.useState(INITIAL_HEADER_HEIGHT);
   const [controlsBottomOffset, setControlsBottomOffset] = React.useState<number | null>(null);
   const [primaryArtistImage, setPrimaryArtistImage] = React.useState('');
   const [artistImages, setArtistImages] = React.useState<Record<string, string>>({});
@@ -1415,6 +1418,13 @@ export const FullPlayer = ({ visible, onClose, miniArtworkRef }: FullPlayerProps
             next={getTrackArtworkUri(nextTrack)} progress={artworkProgress} /> : null}
           </PlayerSheetBackground>
           </GlassBackdrop>
+          {/* Fixed chrome sits above the entire scrolling viewport, including its top edge. */}
+          <View testID="player-fixed-header" pointerEvents="box-none" style={styles.fixedHeader}
+            onLayout={({ nativeEvent }) => {
+              const height = nativeEvent.layout.height;
+              if (height > 0) setPlayerHeaderHeight(height);
+            }}>
+          <PlayerChromeFade edge="header" />
           {/* Grab Handle Header */}
           <View style={styles.topGrabRow}>
             <View style={styles.grabBar} />
@@ -1422,7 +1432,6 @@ export const FullPlayer = ({ visible, onClose, miniArtworkRef }: FullPlayerProps
 
           {/* Top Navigation Bar */}
           <View testID="player-header" style={styles.header}>
-            <PlayerChromeFade edge="header" />
             <PlayerGlassButton
               accessibilityLabel="Fechar player"
               onPress={handleClose}
@@ -1482,15 +1491,16 @@ export const FullPlayer = ({ visible, onClose, miniArtworkRef }: FullPlayerProps
               />
             </PlayerGlassButton>
           </View>
+          </View>
 
           <GestureDetector gesture={playerScrollGesture}>
             <ScrollView
               ref={playerScrollRef}
               testID="player-scroll-view"
-              style={[styles.playerScroll, showLyricsFull && styles.playerScrollUnderHeader]}
+              style={styles.playerScroll}
               contentContainerStyle={[
                 styles.playerScrollContent,
-                { paddingTop: showLyricsFull ? CHROME_OVERLAP : undefined,
+                { paddingTop: playerHeaderHeight,
                   paddingBottom: Math.max(64, insets.bottom + 64) },
               ]}
               contentInsetAdjustmentBehavior="never"
@@ -1944,7 +1954,7 @@ const styles = StyleSheet.create({
     backgroundColor: PLAYER_SURFACE_COLOR,
     flex: 1,
     paddingHorizontal: 24,
-    paddingTop: Platform.OS === 'ios' ? 12 : 20,
+    paddingTop: 0,
     paddingBottom: 0,
     justifyContent: 'flex-start',
   },
@@ -1976,7 +1986,8 @@ const styles = StyleSheet.create({
     position: 'relative',
     zIndex: 20,
   },
-  headerBackdrop: { position: 'absolute', top: -36, bottom: -CHROME_OVERLAP, left: -24, right: -24, zIndex: 0 },
+  fixedHeader: { position: 'absolute', top: 0, left: 0, right: 0, paddingHorizontal: 24, paddingTop: PLAYER_HEADER_TOP, zIndex: 20 },
+  headerBackdrop: { position: 'absolute', top: 0, bottom: -CHROME_OVERLAP, left: 0, right: 0, zIndex: 0 },
   controlsBackdrop: { position: 'absolute', top: -CHROME_OVERLAP, bottom: 0, left: -24, right: -24, zIndex: 0 },
   headerIconButton: {
     width: 44,
@@ -2015,7 +2026,6 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   playerScroll: { flex: 1, minHeight: 0, marginHorizontal: -24 },
-  playerScrollUnderHeader: { marginTop: -CHROME_OVERLAP },
   playerControlsBlock: { position: 'relative', flexShrink: 0, width: '100%', zIndex: 10 },
   playerScrollContent: { paddingHorizontal: 24, paddingBottom: Platform.OS === 'ios' ? 136 : 96 },
   mainPlayerSection: {
