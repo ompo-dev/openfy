@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { AppIcon as Ionicons } from "../native/AppIcon";
 import { LinearGradient } from 'expo-linear-gradient';
+import { ScreenEdgeFade } from '../common/ScreenEdgeFade';
 import * as Clipboard from 'expo-clipboard';
 import { Href, useRouter, useSegments } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -1103,6 +1104,7 @@ export const CollectionDetail = ({
           )
         }
       />
+      <ScreenEdgeFade edge="bottom" />
       <SheetFrame
         title="Artistas"
         closeLabel="Fechar artistas"

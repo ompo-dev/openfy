@@ -55,7 +55,7 @@ const toPlayerTrack = (track: LibraryTrack) => ({
   duration_ms: track.duration_ms,
 });
 
-export const OfflineLibrary = () => {
+export const OfflineLibrary = ({ headerInset = 0 }: { headerInset?: number }) => {
   const followedArtists = useFollowedArtistsStore((state) => state.artists);
   const { openDetail } = useDetailNavigation();
   const [tracks, setTracks] = React.useState<LibraryTrack[]>([]);
@@ -199,6 +199,7 @@ export const OfflineLibrary = () => {
       tintColor="#FFFFFF"
       colors={['#1DB954']}
       refreshing={isRefreshing}
+      progressViewOffset={headerInset}
       onRefresh={() => void handleRefresh()}
     />
   );
@@ -494,7 +495,8 @@ export const OfflineLibrary = () => {
     return (
       <ScrollView
         style={styles.container}
-        contentContainerStyle={[styles.emptyContainer, styles.emptyScrollable]}
+        contentContainerStyle={[styles.emptyContainer, styles.emptyScrollable, { paddingTop: headerInset + 40, paddingBottom: BOTTOM_NAVIGATION_HEIGHT + 96 }]}
+        contentInsetAdjustmentBehavior="never"
         refreshControl={refreshControl}
         showsVerticalScrollIndicator={false}
         alwaysBounceVertical
@@ -519,34 +521,37 @@ export const OfflineLibrary = () => {
           keyExtractor={(item) => item.spotifyId}
           contentContainerStyle={[
             styles.list,
-            styles.songList,
+            styles.songList, { paddingTop: headerInset },
             visibleTracks.length === 0 && styles.listEmpty,
           ]}
           ListEmptyComponent={noResults}
           showsVerticalScrollIndicator={false}
           onScrollBeginDrag={closeSwipeRow}
           refreshControl={refreshControl}
+          contentInsetAdjustmentBehavior="never"
         />
       ) : libraryView === 'playlists' ? (
         <ProgressiveFlatList
           listKey={`playlists:${librarySearchQuery}:${librarySort}`}
+          testID="library-playlists-list"
           data={visiblePlaylists}
           onScrollBeginDrag={closeSwipeRow}
           renderItem={renderPlaylist}
           keyExtractor={(item) => item.id}
           contentContainerStyle={[
-            styles.list,
+            styles.list, { paddingTop: headerInset },
             visiblePlaylists.length === 0 && styles.listEmpty,
           ]}
           ListEmptyComponent={noResults}
           showsVerticalScrollIndicator={false}
           refreshControl={refreshControl}
+          contentInsetAdjustmentBehavior="never"
         />
       ) : libraryView === 'mixes' ? (
         <ProgressiveFlatList listKey={`mixes:${librarySearchQuery}:${librarySort}`} data={visibleMixes}
           renderItem={renderMix} keyExtractor={(item) => item.id} onScrollBeginDrag={closeSwipeRow}
-          contentContainerStyle={[styles.list, !visibleMixes.length && styles.listEmpty]} ListEmptyComponent={noResults}
-          showsVerticalScrollIndicator={false} refreshControl={refreshControl} />
+          contentContainerStyle={[styles.list, { paddingTop: headerInset }, !visibleMixes.length && styles.listEmpty]} ListEmptyComponent={noResults}
+          showsVerticalScrollIndicator={false} refreshControl={refreshControl} contentInsetAdjustmentBehavior="never" />
       ) : (
         <ProgressiveFlatList
           listKey={`${libraryView}:${librarySearchQuery}:${librarySort}`}
@@ -560,12 +565,13 @@ export const OfflineLibrary = () => {
           }}
           onEndReachedThreshold={0.4}
           contentContainerStyle={[
-            styles.list,
+            styles.list, { paddingTop: headerInset },
             visibleCollections.length === 0 && styles.listEmpty,
           ]}
           ListEmptyComponent={noResults}
           showsVerticalScrollIndicator={false}
           refreshControl={refreshControl}
+          contentInsetAdjustmentBehavior="never"
         />
       )}
     </View>

@@ -15,6 +15,10 @@ Na timeline do Mix, a coluna de mute é uma camada fixa independente do viewport
 
 Exemplo:
 
+Para as bordas verticais, use `ScreenEdgeFade` de `components/common/ScreenEdgeFade.tsx`. Ele reutiliza as mesmas sete paradas e a cor primária. O header fica fixo acima da lista, com área sólida atrás dos controles e transição de 32 pontos abaixo. Reserve a altura do header no conteúdo rolável e no refresh; na Biblioteca ela é medida novamente quando a pesquisa abre ou fecha.
+
+O fade inferior fica acima do conteúdo rolável e abaixo do mini player e da navegação; mantenha o padding inferior suficiente para que o último item possa sair da região do gradiente. Ambos os fades são decorativos e não recebem toques.
+
 ```tsx
 <HorizontalFadeScrollView fadeColor={COLORS.PRIMARY} fadeWidth={28}>
   {items}

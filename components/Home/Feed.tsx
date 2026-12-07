@@ -16,6 +16,7 @@ import { usePersonalizedHome } from '@hooks';
 import { getCachedArtistImage, type PersonalizedHomeTrack } from '@services';
 
 import { ListeningFeed } from './ListeningFeed';
+import { ScreenEdgeFade } from '../common/ScreenEdgeFade';
 import {
   FriendActivityStatus,
   type FriendNoteItem,
@@ -210,6 +211,7 @@ export const Feed = () => {
           <Text style={styles.empty}>Novas seleções aparecem aqui conforme você ouve música.</Text>
         ) : null}
       </ScrollView>
+      <ScreenEdgeFade edge="bottom" />
     </View>
   );
 };

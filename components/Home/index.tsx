@@ -26,6 +26,7 @@ import { GlassSurface, LoggedPressable } from '../native';
 import { ArtistSearchRow } from './ArtistSearchRow';
 import { TrackRow } from '../common/TrackRow';
 import { ProgressiveList } from '../common/ProgressiveList';
+import { ScreenEdgeFade, HEADER_FADE_HEIGHT } from '../common/ScreenEdgeFade';
 import { isSameRecording } from '../../services/library/trackIdentity';
 import { log } from '../../utils/appLogger';
 import { useFollowedArtistsStore } from '../../stores/useFollowedArtistsStore';
@@ -311,61 +312,17 @@ export const Home = () => {
         contentInsetAdjustmentBehavior="never"
         onScrollBeginDrag={() => { dismissSearchKeyboard(); setSuggestionsOpen(false); }}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.content, { paddingTop: searchTopInset }]}
+        contentContainerStyle={[styles.content, { paddingTop: searchTopInset + 60 }]}
         refreshControl={
           <RefreshControl
             tintColor="#FFFFFF"
             colors={['#1DB954']}
-            progressViewOffset={searchTopInset}
+            progressViewOffset={searchTopInset + 60}
             refreshing={isRefreshing}
             onRefresh={refresh}
           />
         }
       >
-        <View style={styles.searchHeader}>
-        <View style={styles.searchBox}>
-          <Ionicons name="search" size={19} color="#9B9BA0" />
-          <TextInput
-            ref={searchInputRef}
-            onTouchStart={(event) => event.stopPropagation()}
-            accessibilityLabel="Buscar músicas e artistas"
-            autoCapitalize="none"
-            autoCorrect={false}
-            onFocus={() => { setSearchActive(true); setSuggestionsOpen(true); }}
-            onChangeText={(value) => { setQuery(value); setSuggestionsOpen(true); }}
-            onSubmitEditing={() => { dismissSearchKeyboard(); setSuggestionsOpen(false); }}
-            placeholder="Músicas e artistas"
-            placeholderTextColor="#8E8E93"
-            returnKeyType="search"
-            style={styles.searchInput}
-            value={query}
-          />
-          {query.length ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Limpar busca"
-              onPress={() => {
-                dismissSearchKeyboard();
-                setQuery('');
-                log.ui('clear music and artist search');
-              }}
-              hitSlop={10}
-            >
-              <Ionicons name="close-circle" size={19} color="#8E8E93" />
-            </Pressable>
-          ) : null}
-        </View>
-        {searchActive ? (
-          <LoggedPressable accessibilityLabel="Cancelar busca" onPress={() => {
-            dismissSearchKeyboard(); setQuery(''); setSearchActive(false); setSuggestionsOpen(false);
-          }}>
-            <GlassSurface style={styles.cancelButton} glass="clear" isInteractive>
-              <Text style={styles.cancelText}>Cancelar</Text>
-            </GlassSurface>
-          </LoggedPressable>
-        ) : null}
-        </View>
-
         <View testID="home-search-body">
         {searching && suggestionsOpen && searchSuggestions.length ? (
           <View style={styles.suggestions}>
@@ -473,6 +430,45 @@ export const Home = () => {
         )}
         </View>
       </ScrollView>
+      <ScreenEdgeFade edge="bottom" />
+      <View testID="home-fixed-search" pointerEvents="box-none" style={[styles.fixedSearch, { paddingTop: searchTopInset }]}>
+        <ScreenEdgeFade edge="top" height={searchTopInset + 48 + HEADER_FADE_HEIGHT} solidHeight={searchTopInset + 48} />
+        <View style={styles.searchHeader}>
+          <View style={styles.searchBox}>
+            <Ionicons name="search" size={19} color="#9B9BA0" />
+            <TextInput
+              ref={searchInputRef}
+              onTouchStart={(event) => event.stopPropagation()}
+              accessibilityLabel="Buscar músicas e artistas"
+              autoCapitalize="none"
+              autoCorrect={false}
+              onFocus={() => { setSearchActive(true); setSuggestionsOpen(true); }}
+              onChangeText={(value) => { setQuery(value); setSuggestionsOpen(true); }}
+              onSubmitEditing={() => { dismissSearchKeyboard(); setSuggestionsOpen(false); }}
+              placeholder="Músicas e artistas"
+              placeholderTextColor="#8E8E93"
+              returnKeyType="search"
+              style={styles.searchInput}
+              value={query}
+            />
+            {query.length ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Limpar busca" hitSlop={10}
+                onPress={() => { dismissSearchKeyboard(); setQuery(''); log.ui('clear music and artist search'); }}>
+                <Ionicons name="close-circle" size={19} color="#8E8E93" />
+              </Pressable>
+            ) : null}
+          </View>
+          {searchActive ? (
+            <LoggedPressable accessibilityLabel="Cancelar busca" onPress={() => {
+              dismissSearchKeyboard(); setQuery(''); setSearchActive(false); setSuggestionsOpen(false);
+            }}>
+              <GlassSurface style={styles.cancelButton} glass="clear" isInteractive>
+                <Text style={styles.cancelText}>Cancelar</Text>
+              </GlassSurface>
+            </LoggedPressable>
+          ) : null}
+        </View>
+      </View>
     </View>
   );
 };
@@ -480,7 +476,8 @@ export const Home = () => {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#121212', width: '100%', maxWidth: 1100, alignSelf: 'center' },
   content: { paddingBottom: BOTTOM_NAVIGATION_HEIGHT + 76 },
-  searchHeader: { marginHorizontal: 16, marginBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  fixedSearch: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 10 },
+  searchHeader: { marginHorizontal: 16, marginBottom: 12, flexDirection: 'row', alignItems: 'center', gap: 8, zIndex: 6 },
   searchBox: {
     flex: 1,
     height: 48,

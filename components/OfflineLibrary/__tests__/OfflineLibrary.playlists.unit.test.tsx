@@ -35,7 +35,8 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 it('keeps opening playlists normally and only deletes after confirming the swipe action', async () => {
-  const view = await render(<OfflineLibrary />);
+  const view = await render(<OfflineLibrary headerInset={104} />);
+  expect(view.getByTestId('library-playlists-list')).toHaveProp('contentContainerStyle', expect.arrayContaining([{ paddingTop: 104 }]));
   await fireEvent.press(await view.findByLabelText('Abrir playlist Favoritas'));
   expect(mockOpen).toHaveBeenCalledWith('playlist', 'playlist', 'library');
   await fireEvent.press(view.getByLabelText('Excluir playlist Favoritas'));

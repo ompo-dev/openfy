@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { useFocusEffect } from 'expo-router';
 import { Keyboard } from 'react-native';
 import { getCatalogSearchSuggestions, searchCatalog } from '@api';
@@ -25,7 +25,7 @@ jest.mock('../../../services/search/searchHistory', () => ({
   clearSearchHistory: jest.fn().mockResolvedValue(undefined),
   searchHistoryKey: (entry: SearchHistoryEntry) => `${entry.kind}:${entry.kind === 'artist' ? entry.artist.id : entry.track.id}`,
 }));
-jest.mock('@config', () => ({ BOTTOM_NAVIGATION_HEIGHT: 64 }));
+jest.mock('@config', () => ({ BOTTOM_NAVIGATION_HEIGHT: 64, COLORS: { PRIMARY: '#121212' } }));
 jest.mock('@context', () => ({
   useLibrarySelectedCategory: () => ({ refreshLibrary: jest.fn() }),
   usePlayer: () => ({ currentTrack: null, isPlaying: false, playWithQueue: mockPlayQueue, togglePlayPause: jest.fn() }),
@@ -83,6 +83,17 @@ jest.mock('../../native', () => {
 });
 
 describe('Home', () => {
+  it('keeps search outside the scrolling content and places fixed fades above and below it', async () => {
+    const view = await render(<Home />);
+    const fixed = within(view.getByTestId('home-fixed-search'));
+    const scroll = within(view.getByTestId('home-scroll'));
+    expect(fixed.getByLabelText('Buscar músicas e artistas')).toBeTruthy();
+    expect(scroll.queryByLabelText('Buscar músicas e artistas')).toBeNull();
+    expect(fixed.getByTestId('screen-fade-top').props.pointerEvents).toBe('none');
+    expect(view.getByTestId('screen-fade-bottom').props.pointerEvents).toBe('none');
+    await fireEvent(view.getByTestId('home-scroll'), 'scrollBeginDrag');
+    expect(fixed.getByLabelText('Buscar músicas e artistas')).toBeTruthy();
+  });
   beforeEach(() => {
     jest.clearAllMocks();
     mockHistoryEntries = [];
