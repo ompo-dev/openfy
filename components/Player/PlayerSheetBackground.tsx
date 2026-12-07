@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import { usePlayer } from '@context';
 import { useAppSettingsStore } from '../../stores/useAppSettingsStore';
 import { GlassSurface } from '../native/GlassSurface';
+export const PLAYER_SURFACE_COLOR = '#242424';
 
 /** One material for the player and all fitted sheets, without a window-wide dimmer. */
 export function PlayerSheetBackground({ artworkURL, artworkEnabled = true, children }:
@@ -20,7 +21,7 @@ export function PlayerSheetBackground({ artworkURL, artworkEnabled = true, child
   </View>;
 }
 const styles = StyleSheet.create({
-  base: { backgroundColor: '#242424' },
+  base: { backgroundColor: PLAYER_SURFACE_COLOR },
   artwork: { opacity: 0.64, transform: [{ scale: 1.1 }] },
   tint: { backgroundColor: 'rgba(36,36,36,0.3)', borderWidth: 0 },
 });

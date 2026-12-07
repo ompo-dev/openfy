@@ -110,7 +110,7 @@ describe('TrackPlaylistPickerModal', () => {
     expect(within(list).getAllByText(/^(Nova playlist|Favoritas)$/).map((node) => node.props.children)).toEqual(['Nova playlist', 'Favoritas']);
     expect(screen.queryByTestId('gym-sheet-custom-content')).toBeNull();
     await fireEvent.scroll(list, { nativeEvent: { contentOffset: { y: 40, x: 0 } } });
-    expect(screen.getByTestId('gym-sheet-header-glass')).toBeTruthy();
+    expect(screen.getByTestId('screen-fade-top', { includeHiddenElements: true })).toBeTruthy();
   });
 
   it('shows playlist artwork from its saved tracks', async () => {

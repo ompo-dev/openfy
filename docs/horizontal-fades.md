@@ -19,6 +19,8 @@ Para as bordas verticais, use `ScreenEdgeFade` de `components/common/ScreenEdgeF
 
 O fade inferior fica acima do conteúdo rolável e abaixo do mini player e da navegação; o gradiente ocupa toda a altura do overlay e termina opaco na borda inferior, sem faixa sólida separada. Mantenha o padding inferior suficiente para que o último item possa sair da região do gradiente. Ambos os fades são decorativos e não recebem toques.
 
+Os modais Openfy usam o mesmo gradiente no header do `SheetFrame`, inclusive nos cards menores, com a cor de fundo do tema Gym e a altura medida do cabeçalho. O player aberto usa a cor base da sua própria superfície (`PLAYER_SURFACE_COLOR`, #242424), com header fixo, transição atrás dos controles no modo de letras e fade inferior independente da rolagem, até a borda do player. O padding inferior considera a área segura e a altura do fade. Os botões e o gesto de fechamento permanecem interativos.
+
 ```tsx
 <HorizontalFadeScrollView fadeColor={COLORS.PRIMARY} fadeWidth={28}>
   {items}

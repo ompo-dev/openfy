@@ -9,11 +9,11 @@ export const HEADER_FADE_HEIGHT = 32;
 export const BOTTOM_FADE_HEIGHT = BOTTOM_NAVIGATION_HEIGHT + 64;
 
 export function ScreenEdgeFade({ edge, color = COLORS.PRIMARY, height = edge === 'top' ? HEADER_FADE_HEIGHT : BOTTOM_FADE_HEIGHT,
-  style }: {
-  edge: 'top' | 'bottom'; color?: string; height?: number; style?: StyleProp<ViewStyle>;
+  style, testID }: {
+  edge: 'top' | 'bottom'; color?: string; height?: number; style?: StyleProp<ViewStyle>; testID?: string;
 }) {
   return <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-    testID={`screen-fade-${edge}`} style={[S.edge, edge === 'top' ? S.top : S.bottom, { height }, style]}>
+    testID={testID ?? `screen-fade-${edge}`} style={[S.edge, edge === 'top' ? S.top : S.bottom, { height }, style]}>
     <LinearGradient pointerEvents="none" testID={`screen-fade-gradient-${edge}`}
       colors={horizontalFadeColors(color, edge === 'bottom')} locations={FADE_STOPS}
       start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={S.gradient} />

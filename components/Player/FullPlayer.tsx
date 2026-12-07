@@ -25,9 +25,7 @@ import {
 } from 'react-native-gesture-handler';
 import * as Haptics from 'expo-haptics';
 import Slider from '@react-native-community/slider';
-import MaskedView from '@react-native-masked-view/masked-view';
-import { BlurView } from 'expo-blur';
-import { LinearGradient } from 'expo-linear-gradient';
+import { ScreenEdgeFade } from '../common/ScreenEdgeFade';
 import { AppIcon as Ionicons, AppIcon as MaterialCommunityIcons } from '../native/AppIcon';
 import {
   getArtistCatalogImage,
@@ -76,7 +74,7 @@ import { useAppSettingsStore } from '../../stores/useAppSettingsStore';
 import { GlassBackdrop, GlassBackdropScope } from '../native/GlassBackdrop';
 import { resolveTrackArtist } from '../../services/search/artistIdentity';
 import { clearTrackUnavailable } from '../../stores/useTrackAvailabilityStore';
-import { PlayerSheetBackground } from './PlayerSheetBackground';
+import { PlayerSheetBackground, PLAYER_SURFACE_COLOR } from './PlayerSheetBackground';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const COVER_SIZE = Math.min(Math.max(240, SCREEN_WIDTH * 0.82), 340);
@@ -101,56 +99,12 @@ const LyricsViewport = ({ children }: React.PropsWithChildren) => {
 };
 
 const PlayerChromeFade = React.memo(function PlayerChromeFade({ edge }: { edge: 'header' | 'controls' }) {
-  const reduceBlur = useAppSettingsStore((state) => state.settings.reduceDynamicBlur);
   const isHeader = edge === 'header';
   const style = isHeader ? styles.headerBackdrop : styles.controlsBackdrop;
-  const mask = isHeader
-    ? `linear-gradient(to bottom, black 0%, black calc(100% - ${CHROME_OVERLAP}px), transparent 100%)`
-    : `linear-gradient(to bottom, transparent 0px, black ${CHROME_OVERLAP}px, black calc(100% - ${CHROME_OVERLAP}px), transparent 100%)`;
-
-  // Mask only the stationary glass; the scrolling list stays on a native surface.
-  if (Platform.OS === 'web') {
-    return (
-      <View
-        testID={`player-${edge}-backdrop`}
-        pointerEvents="none"
-        style={[style, {
-          backdropFilter: reduceBlur ? 'none' : 'blur(16px)',
-          WebkitBackdropFilter: reduceBlur ? 'none' : 'blur(16px)',
-          backgroundColor: reduceBlur ? '#101116' : undefined,
-          maskImage: mask,
-          WebkitMaskImage: mask,
-        } as any]}
-      />
-    );
-  }
-
-  return (
-    <MaskedView
-      testID={`player-${edge}-backdrop`}
-      pointerEvents="none"
-      style={style}
-      maskElement={
-        <View style={StyleSheet.absoluteFill}>
-          {isHeader ? <View style={styles.chromeMaskFill} /> : null}
-          <LinearGradient
-            colors={isHeader ? ['#000000', 'transparent'] : ['transparent', '#000000']}
-            style={isHeader ? styles.chromeMaskBottom : styles.chromeMaskTop}
-          />
-          {!isHeader ? <View style={styles.chromeMaskFill} /> : null}
-          {!isHeader ? (
-            <LinearGradient
-              colors={['#000000', 'transparent']}
-              style={styles.chromeMaskBottom}
-            />
-          ) : null}
-        </View>
-      }
-    >
-      {reduceBlur ? <View style={[StyleSheet.absoluteFill, { backgroundColor: '#101116' }]} /> :
-        <BlurView intensity={70} tint="systemUltraThinMaterialDark" style={StyleSheet.absoluteFill} />}
-    </MaskedView>
-  );
+  return <View testID={`player-${edge}-backdrop`} pointerEvents="none" style={style}>
+    <ScreenEdgeFade edge={isHeader ? 'top' : 'bottom'} color={PLAYER_SURFACE_COLOR}
+      style={{ top: 0, bottom: 0, height: undefined }} />
+  </View>;
 });
 
 const formatTime = (ms: number): string => {
@@ -1468,7 +1422,7 @@ export const FullPlayer = ({ visible, onClose, miniArtworkRef }: FullPlayerProps
 
           {/* Top Navigation Bar */}
           <View testID="player-header" style={styles.header}>
-            {showLyricsFull ? <PlayerChromeFade edge="header" /> : null}
+            <PlayerChromeFade edge="header" />
             <PlayerGlassButton
               accessibilityLabel="Fechar player"
               onPress={handleClose}
@@ -1537,7 +1491,7 @@ export const FullPlayer = ({ visible, onClose, miniArtworkRef }: FullPlayerProps
               contentContainerStyle={[
                 styles.playerScrollContent,
                 { paddingTop: showLyricsFull ? CHROME_OVERLAP : undefined,
-                  paddingBottom: Math.max(24, insets.bottom + 20) },
+                  paddingBottom: Math.max(64, insets.bottom + 64) },
               ]}
               contentInsetAdjustmentBehavior="never"
               nestedScrollEnabled
@@ -1887,6 +1841,8 @@ export const FullPlayer = ({ visible, onClose, miniArtworkRef }: FullPlayerProps
             {renderArtistDetails()}
             </ScrollView>
             </GestureDetector>
+          <ScreenEdgeFade testID="player-bottom-fade" edge="bottom" color={PLAYER_SURFACE_COLOR} height={Math.max(64, insets.bottom + 64)}
+            style={{ zIndex: 5 }} />
 
           <SheetFrame visible={isQueueVisible} title="Fila de reprodução" artworkURL={artworkUrl}
             onClose={() => setIsQueueVisible(false)} scroll={false} contentHeight={56 + Math.max(64, queue.length * 64)}>
@@ -1985,7 +1941,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   container: {
-    backgroundColor: '#101116',
+    backgroundColor: PLAYER_SURFACE_COLOR,
     flex: 1,
     paddingHorizontal: 24,
     paddingTop: Platform.OS === 'ios' ? 12 : 20,
@@ -2004,6 +1960,7 @@ const styles = StyleSheet.create({
   topGrabRow: {
     alignItems: 'center',
     paddingVertical: 6,
+    zIndex: 21,
   },
   grabBar: {
     width: 48,
@@ -2019,11 +1976,8 @@ const styles = StyleSheet.create({
     position: 'relative',
     zIndex: 20,
   },
-  headerBackdrop: { position: 'absolute', top: -36, bottom: -CHROME_OVERLAP, left: -24, right: -24 },
-  controlsBackdrop: { position: 'absolute', top: -CHROME_OVERLAP, bottom: 0, left: -24, right: -24 },
-  chromeMaskFill: { backgroundColor: '#000000', flex: 1 },
-  chromeMaskTop: { height: CHROME_OVERLAP },
-  chromeMaskBottom: { height: CHROME_OVERLAP },
+  headerBackdrop: { position: 'absolute', top: -36, bottom: -CHROME_OVERLAP, left: -24, right: -24, zIndex: 0 },
+  controlsBackdrop: { position: 'absolute', top: -CHROME_OVERLAP, bottom: 0, left: -24, right: -24, zIndex: 0 },
   headerIconButton: {
     width: 44,
     height: 44,

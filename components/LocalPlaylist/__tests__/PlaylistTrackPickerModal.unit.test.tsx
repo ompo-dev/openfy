@@ -52,7 +52,7 @@ describe('PlaylistTrackPickerModal', () => {
     expect(screen.getByText('Buscar')).toBeTruthy();
     expect(screen.queryByTestId('gym-sheet-custom-content')).toBeNull();
     await fireEvent.scroll(screen.getByTestId('playlist-track-picker-list'), { nativeEvent: { contentOffset: { y: 40, x: 0 } } });
-    expect(screen.getByTestId('gym-sheet-header-glass')).toBeTruthy();
+    expect(screen.getByTestId('screen-fade-top', { includeHiddenElements: true })).toBeTruthy();
     await fireEvent.press(await screen.findByLabelText('Selecionar Segunda música'));
     await fireEvent.press(screen.getByLabelText('Adicionar 1 música'));
 

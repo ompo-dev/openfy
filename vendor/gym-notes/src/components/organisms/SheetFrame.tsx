@@ -37,6 +37,8 @@ interface SheetFrameProps {
   onShow?: ModalProps['onShow'];
   allowSwipeDismissal?: boolean;
   persistentHeaderGlass?: boolean;
+  /** Optional host-provided decorative header treatment. */
+  renderHeaderBackdrop?: (height: number, color: string) => ReactNode;
   dimBackdrop?: boolean;
   children: ReactNode;
   headerLeading?: ReactNode;
@@ -75,6 +77,7 @@ export function SheetFrame({
   onShow,
   allowSwipeDismissal = true,
   persistentHeaderGlass = false,
+  renderHeaderBackdrop,
   dimBackdrop = true,
   children,
   headerLeading,
@@ -234,13 +237,13 @@ export function SheetFrame({
           )}
 
           {chrome ? <View testID="gym-sheet-header"
-            style={styles.headerBar}
+            style={[styles.headerBar, renderHeaderBackdrop && { overflow: 'visible' }]}
             onLayout={({ nativeEvent }) =>
               setHeaderHeight(nativeEvent.layout.height)
             }
           >
             {/* Glass only once content is behind it; keep the header tintless. */}
-            {scrolled || persistentHeaderGlass ? (
+            {renderHeaderBackdrop ? renderHeaderBackdrop(headerHeight || 72, colors.background) : scrolled || persistentHeaderGlass ? (
               <GlassSurface
                 testID="gym-sheet-header-glass"
                 glass="regular"
@@ -333,7 +336,11 @@ export function SheetFrame({
           pointerEvents="box-none">
           <GlassSurface glass="regular" style={styles.sheet} testID="gym-sheet-surface">
             <View ref={sheetRef} collapsable={false} onLayout={() => sheetRef.current?.measureInWindow((_, y) => { sheetTop.current = y; })} />
-            {chrome ? <>{handle}{header}</> : null}
+            {chrome ? <View testID="gym-sheet-fitted-header" style={styles.fittedHeader}
+              onLayout={({ nativeEvent }) => setHeaderHeight(nativeEvent.layout.height)}>
+              {renderHeaderBackdrop?.(headerHeight || 64, colors.background)}
+              {handle}{header}
+            </View> : null}
             {content}
           </GlassSurface>
           {overlay}
@@ -386,6 +393,7 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
     borderWidth: 0,
   },
+  fittedHeader: { position: 'relative', zIndex: 2 },
   sheet: {
     maxHeight: "88%",
     borderRadius: Radii.xl,

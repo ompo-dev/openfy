@@ -31,6 +31,7 @@ describe('shared player modal surface', () => {
     const surface = StyleSheet.flatten(screen.getByTestId('gym-sheet-surface').props.style);
     expect(surface.flex).toBeUndefined();
     expect(surface.maxHeight).toBe('88%');
+    expect(within(screen.getByTestId('gym-sheet-fitted-header')).getByTestId('screen-fade-top', { includeHiddenElements: true })).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Fechar'));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -79,7 +80,7 @@ describe('shared player modal surface', () => {
     expect(style.paddingBottom).toBeUndefined();
   });
 
-  it('scrolls lists beneath the same glass header and keeps safe-area space in the content, not the viewport', async () => {
+  it('scrolls lists beneath the fixed continuous fade and keeps safe-area space in the content, not the viewport', async () => {
     mockBottomInset = 34;
     const onScroll = jest.fn();
     const screen = await render(<SheetFrame visible title="Editar playlist" onClose={jest.fn()} scroll={false}>
@@ -93,11 +94,15 @@ describe('shared player modal surface', () => {
     expect(list.props.contentInsetAdjustmentBehavior).toBe('never');
     expect(list.props.automaticallyAdjustContentInsets).toBe(false);
     expect(screen.queryByTestId('gym-sheet-header-glass')).toBeNull();
+    const fade = within(screen.getByTestId('gym-sheet-header')).getByTestId('screen-fade-top', { includeHiddenElements: true });
+    expect(fade).toHaveStyle({ height: 116, top: 0, left: 0, right: 0 });
+    expect(fade.props.pointerEvents).toBe('none');
     await fireEvent.scroll(list, { nativeEvent: { contentOffset: { y: 45, x: 0 } } });
     expect(onScroll).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('gym-sheet-header-glass')).toBeTruthy();
+    expect(within(screen.getByTestId('gym-sheet-header')).getByTestId('screen-fade-top', { includeHiddenElements: true })).toBeTruthy();
     await fireEvent.scroll(list, { nativeEvent: { contentOffset: { y: 0, x: 0 } } });
     expect(screen.queryByTestId('gym-sheet-header-glass')).toBeNull();
+    expect(within(screen.getByTestId('gym-sheet-header')).getByTestId('screen-fade-top', { includeHiddenElements: true })).toBeTruthy();
   });
 
   it('uses the shared Gym modal for the player with header-only dismissal', async () => {

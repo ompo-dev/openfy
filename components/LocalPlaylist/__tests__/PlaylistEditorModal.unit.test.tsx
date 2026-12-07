@@ -40,7 +40,7 @@ it('fills the page with normal track rows and removes the redundant form heading
   expect(content.paddingBottom).toBeUndefined();
   expect(view.queryByTestId('gym-sheet-custom-content')).toBeNull();
   await fireEvent.scroll(view.getByTestId('playlist-editor-tracks'), { nativeEvent: { contentOffset: { y: 40, x: 0 } } });
-  expect(view.getByTestId('gym-sheet-header-glass')).toBeTruthy();
+  expect(view.getByTestId('screen-fade-top', { includeHiddenElements: true })).toBeTruthy();
   await fireEvent.press(view.getByLabelText('Tocar Track 0'));
   expect(mockPlay).toHaveBeenCalledWith(tracks, 0, 'playlist:playlist');
   expect(mockRepair).not.toHaveBeenCalled();

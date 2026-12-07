@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SheetFrame as GymSheetFrame } from '../../vendor/gym-notes/src/components/organisms/SheetFrame';
 import { ProgressiveFlatList } from '../common/ProgressiveList';
 import { log } from '../../utils/appLogger';
+import { ScreenEdgeFade, HEADER_FADE_HEIGHT } from '../common/ScreenEdgeFade';
 
 type SheetFrameProps = React.ComponentProps<typeof GymSheetFrame> & {
   artworkURL?: string;
@@ -46,7 +47,10 @@ export function SheetFrame({ children, contentHeight, artworkURL: _artworkURL, c
       { flexGrow: size === 'full' || contentHeight !== undefined ? 1 : 0, flexShrink: 1, minHeight: 0 }],
       keyboardDismissMode: element.props.keyboardDismissMode ?? 'interactive' });
   });
-  return <GymSheetFrame {...props} renderScrollContent={renderScrollContent} centerTitle={centerTitle} keyboardAwareScroll={keyboardAwareScroll} size={size} scroll={scroll}>
+  return <GymSheetFrame {...props} renderHeaderBackdrop={(headerHeight, color) =>
+    <ScreenEdgeFade edge="top" color={color} height={headerHeight + HEADER_FADE_HEIGHT + (size === 'sheet' ? 8 : 0)}
+      style={{ zIndex: 0, ...(size === 'sheet' ? { top: -8, left: -16, right: -16 } : {}) }} />}
+    renderScrollContent={renderScrollContent} centerTitle={centerTitle} keyboardAwareScroll={keyboardAwareScroll} size={size} scroll={scroll}>
     {scroll ? content : <View testID="sheet-frame-content" style={[
       { minHeight: 0, minWidth: 0, width: '100%', flexShrink: 1 },
       size === 'full' && boundedHeight === undefined && { flex: 1 },

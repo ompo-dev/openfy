@@ -788,6 +788,10 @@ describe('FullPlayer artist row and YouTube source', () => {
     expect(within(screen.getByTestId('player-controls-block')).getByTestId('player-controls-backdrop')).toBeTruthy();
     expect(within(screen.getByTestId('player-lyrics-viewport')).queryByTestId('player-header-backdrop')).toBeNull();
     expect(within(screen.getByTestId('player-lyrics-viewport')).queryByTestId('player-controls-backdrop')).toBeNull();
+    const bottomFade = screen.getByTestId('player-bottom-fade', { includeHiddenElements: true });
+    expect(bottomFade).toHaveStyle({ bottom: 0, left: 0, right: 0 });
+    expect(bottomFade.props.pointerEvents).toBe('none');
+    expect(within(screen.getByTestId('player-scroll-view')).queryByTestId('player-bottom-fade', { includeHiddenElements: true })).toBeNull();
     expect(
       screen.getByTestId('player-synced-lyrics').props.removeClippedSubviews
     ).toBe(false);
