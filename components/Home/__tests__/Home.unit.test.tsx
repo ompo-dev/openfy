@@ -89,8 +89,8 @@ describe('Home', () => {
     const scroll = within(view.getByTestId('home-scroll'));
     expect(fixed.getByLabelText('Buscar músicas e artistas')).toBeTruthy();
     expect(scroll.queryByLabelText('Buscar músicas e artistas')).toBeNull();
-    expect(fixed.getByTestId('screen-fade-top').props.pointerEvents).toBe('none');
-    expect(view.getByTestId('screen-fade-bottom').props.pointerEvents).toBe('none');
+    expect(fixed.getByTestId('screen-fade-top', { includeHiddenElements: true }).props.pointerEvents).toBe('none');
+    expect(view.getByTestId('screen-fade-bottom', { includeHiddenElements: true }).props.pointerEvents).toBe('none');
     await fireEvent(view.getByTestId('home-scroll'), 'scrollBeginDrag');
     expect(fixed.getByLabelText('Buscar músicas e artistas')).toBeTruthy();
   });
