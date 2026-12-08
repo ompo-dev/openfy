@@ -43,3 +43,12 @@ it('snaps both moving edges across lanes and to the cursor, but not distant posi
   expect(snapMixPosition(entries, 'b', 7000, 10000, 0.1)).toEqual({ ms: 7000, guide: null });
   expect(snapMixPosition(entries, 'b', 5020, 10000, 0.1, 'end')).toEqual({ ms: 5000, guide: 5000 });
 });
+it('preserves interpolation across a dense envelope, including all exact boundaries', () => {
+  const points = Array.from({ length: 4096 }, (_, i) => ({ ms: i * 3, gain: (i % 31) / 30 }));
+  for (let i = 0; i < points.length - 1; i++) {
+    expect(envelopeGain(points, points[i].ms)).toBeCloseTo(points[i].gain, 12);
+    expect(envelopeGain(points, points[i].ms + 1.5)).toBeCloseTo((points[i].gain + points[i+1].gain)/2, 12);
+  }
+  expect(envelopeGain(points, -1)).toBe(points[0].gain);
+  expect(envelopeGain(points, 999999)).toBe(points[points.length-1].gain);
+});

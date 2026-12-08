@@ -3,6 +3,7 @@ import { Animated, Easing, FlatList, Platform, type FlatListProps, type ListRend
 import { useMotionPreferences as useReducedMotion } from '../../hooks/useMotionPreferences';
 
 const REVEAL_INTERVAL = 45;
+const INITIAL_ANIMATED_ROWS = 10;
 
 function ListItemEntrance({ children, animate = true, onReveal }: {
   children: React.ReactNode;
@@ -83,13 +84,16 @@ export function ProgressiveFlatList<Item>({ listKey = '', data, renderItem, keyE
   React.useEffect(() => {
     if (!revealing) return;
     const timer = setTimeout(() => setMount({
-      scope: listKey, count: count < 10 ? count + 1 : fullData.length,
+      scope: listKey, count: count < INITIAL_ANIMATED_ROWS ? count + 1 : fullData.length,
     }), REVEAL_INTERVAL);
     return () => clearTimeout(timer);
   }, [count, fullData.length, listKey, revealing]);
   const mountedData = React.useMemo(() => fullData.slice(0, count), [count, fullData]);
   const revealed = React.useMemo(() => ({ scope: listKey, keys: new Set<string>(), nextStart: 0 }), [listKey]);
   const renderProgressiveItem = React.useCallback<ListRenderItem<Item>>((info) => {
+    // Preserve the staged first viewport, but never allocate per-cell animations
+    // when virtualization mounts rows during steady-state scrolling.
+    if (info.index >= INITIAL_ANIMATED_ROWS) return renderItem?.(info) ?? null;
     const key = keyExtractor?.(info.item, info.index) ?? String(info.index);
     return <ListItemEntrance key={`${revealed.scope}:${key}`} animate={!revealed.keys.has(key)}
       onReveal={() => {

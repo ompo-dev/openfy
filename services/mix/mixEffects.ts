@@ -1,4 +1,4 @@
-import { mixTimeline, type MixClip } from './mixTimeline';
+import type { mixTimeline, MixClip } from './mixTimeline';
 
 export type GainPoint = { ms: number; gain: number };
 type Entry = ReturnType<typeof mixTimeline>[number];
@@ -60,9 +60,13 @@ export function gainEnvelope(clip: Entry, entries: Entry[]): GainPoint[] {
 export function envelopeGain(points: GainPoint[], ms: number): number {
   if (!points.length) return 1;
   if (ms <= points[0].ms) return points[0].gain;
-  for (let i = 1; i < points.length; i++) {
-    const b = points[i], a = points[i - 1];
-    if (ms <= b.ms) return a.gain + (b.gain - a.gain) * (ms - a.ms) / (b.ms - a.ms);
+  if (ms >= points[points.length - 1].ms) return points[points.length - 1].gain;
+  let lo = 1, hi = points.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (points[mid].ms < ms) lo = mid + 1;
+    else hi = mid;
   }
-  return points[points.length - 1].gain;
+  const b = points[lo], a = points[lo - 1];
+  return a.gain + (b.gain - a.gain) * (ms - a.ms) / (b.ms - a.ms);
 }

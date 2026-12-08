@@ -10,7 +10,7 @@ import { pause } from '../../services/audio/playerService';
 import { log } from '../../utils/appLogger';
 
 type Entry = ReturnType<typeof mixTimeline>[number];
-type Voice = { audio: AudioPlayer; dispose: () => void; ready: boolean; started: boolean; preparing: boolean; seekAt: number };
+type Voice = { audio: AudioPlayer; dispose: () => void; ready: boolean; started: boolean; preparing: boolean; seekAt: number; gain: number };
 const LOOKAHEAD_MS = 1500;
 const TICK_MS = 40;
 
@@ -63,13 +63,16 @@ export function useMixPreview(mutedLanes?: ReadonlySet<number>) {
       const initial = Math.max(firstStart, startMs < total ? startMs : firstStart);
       const downloaded = new Map((await getDownloadedTracks()).map((track) => [track.spotifyId, track.localAudioPath]));
       if (!active()) return;
-      const paths = new Map<string, string>();
-      const getPath = async (clip: Entry) => {
+      const paths = new Map<string, Promise<string>>();
+      const getPath = (clip: Entry) => {
         const cached = paths.get(clip.trackId);
         if (cached) return cached;
-        const local = await getExistingLocalAudioPath(downloaded.get(clip.trackId), 0);
-        if (!local) throw new Error('Baixe todas as músicas do mix antes de reproduzir.');
-        paths.set(clip.trackId, local); return local;
+        const lookup = getExistingLocalAudioPath(downloaded.get(clip.trackId), 0).then(local => {
+          if (!local) throw new Error('Baixe todas as músicas do mix antes de reproduzir.');
+          return local;
+        });
+        paths.set(clip.trackId, lookup);
+        return lookup;
       };
       // Resolve only immediately needed files before playing; future clips are opened ahead of time.
       const first = entries.filter((clip) => clip.endMs > initial && clip.startMs <= initial);
@@ -118,8 +121,9 @@ export function useMixPreview(mutedLanes?: ReadonlySet<number>) {
           const uri = await getPath(clip);
           if (!active() || nowPosition() >= clip.endMs) return;
           const audio = createAudioPlayer({ uri }, { updateInterval: TICK_MS });
-          audio.volume = muteRef.current?.has(clip.lane) ? 0 : envelopeGain(envelopes.get(clip.id)!, Math.max(0, nowPosition() - clip.startMs)) / laneCount;
-          const voice: Voice = { audio, dispose: () => {}, ready: false, started: false, preparing: false, seekAt: clip.startMs };
+          const gain = muteRef.current?.has(clip.lane) ? 0 : envelopeGain(envelopes.get(clip.id)!, Math.max(0, nowPosition() - clip.startMs)) / laneCount;
+          audio.volume = gain;
+          const voice: Voice = { audio, dispose: () => {}, ready: false, started: false, preparing: false, seekAt: clip.startMs, gain };
           voices.current.set(clip.id, voice);
           const subscription = audio.addListener('playbackStatusUpdate', (status) => {
             if (!active() || voices.current.get(clip.id) !== voice) return;
@@ -147,7 +151,8 @@ export function useMixPreview(mutedLanes?: ReadonlySet<number>) {
           if (!next || clip.startMs < next.startMs) nextByLane.set(clip.lane, clip);
         }
         const upcoming = [...current, ...nextByLane.values()];
-        for (const [id] of voices.current) if (!upcoming.some((clip) => clip.id === id)) disposeVoice(id);
+        const upcomingIds = new Set(upcoming.map(clip => clip.id));
+        for (const [id] of voices.current) if (!upcomingIds.has(id)) disposeVoice(id);
         for (const clip of upcoming) if (!voices.current.has(clip.id)) void open(clip);
         if (startedAt === null) {
           if (current.some((clip) => !voices.current.get(clip.id)?.ready)) {
@@ -158,7 +163,14 @@ export function useMixPreview(mutedLanes?: ReadonlySet<number>) {
         }
         for (const clip of current) {
           const voice = voices.current.get(clip.id);
-          if (voice) voice.audio.volume = muteRef.current?.has(clip.lane) ? 0 : envelopeGain(envelopes.get(clip.id)!, ms - clip.startMs) / laneCount;
+          if (voice) {
+            const gain = muteRef.current?.has(clip.lane) ? 0 : envelopeGain(envelopes.get(clip.id)!, ms - clip.startMs) / laneCount;
+            // Preserve exact automation and mute transitions; avoid identical native property writes.
+            if (gain !== voice.gain) {
+              voice.audio.volume = gain;
+              voice.gain = gain;
+            }
+          }
           if (voice?.ready && !voice.started) {
             if (ms - voice.seekAt > 100) {
               voice.ready = false;

@@ -44,3 +44,17 @@ it('mounts library-style rows one at a time without exposing pagination early', 
   await view.unmount();
   jest.useRealTimers();
 });
+
+it('preserves the initial entrance animation without wrapping later virtualized cells', async () => {
+  const data = Array.from({ length: 30 }, (_, index) => ({ id: String(index) }));
+  const view = await render(<ProgressiveFlatList testID="songs" data={data} keyExtractor={item => item.id}
+    renderItem={({ item }) => <Text>{item.id}</Text>} />);
+  const renderRow = view.getByTestId('songs').props.renderItem;
+  const separators = { highlight: jest.fn(), unhighlight: jest.fn(), updateProps: jest.fn() };
+  const initial = renderRow({ item: data[0], index: 0, separators });
+  const later = renderRow({ item: data[15], index: 15, separators });
+  expect(initial.type).not.toBe(Text);
+  expect(later.type).toBe(Text);
+  expect(later.props.children).toBe('15');
+  await view.unmount();
+});

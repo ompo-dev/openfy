@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import './themeStyles';
 export { Colors, Metrics, Radii, Spacing } from '../../vendor/gym-notes/src/constants/theme';
 
 // Keep Openfy's already-loaded typefaces; the copied controls retain Gym's metrics.

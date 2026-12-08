@@ -1,9 +1,5 @@
 import { Platform } from "react-native";
 
-if (Platform.OS === "web") {
-  void import("@/global.css");
-}
-
 export const Colors = {
   // Light mode is tuned for contrast on paper, not for looking pale. The
   // background is a warm cream so white cards lift off it (depth without a

@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { getDownloadedTracks } from '../../../services/download/downloadManager';
+import { getExistingLocalAudioPath } from '../../../services/download/localAudioPaths';
 import { useMixPreview } from '../useMixPreview';
 import type { MixProject } from '../../../services/mix/mixTimeline';
 const mockPauseMain = jest.fn().mockResolvedValue(undefined);
@@ -130,6 +131,31 @@ it('uses the actual audio clock for solo beat playback, not elapsed wall time', 
     await act(async () => { native.currentTime = 31; jest.advanceTimersByTime(40); });
     expect(result.current.position).toBe(30000);
     expect(result.current.playing).toBe(false);
+    await unmount();
+  } finally { jest.useRealTimers(); }
+});
+
+it('deduplicates simultaneous file lookups and avoids redundant native gain writes while playing', async () => {
+  jest.useFakeTimers();
+  try {
+    const first = player(), second = player();
+    const writes = [jest.fn(), jest.fn()];
+    [first, second].forEach((native, i) => {
+      let gain = 1;
+      Object.defineProperty(native, 'volume', { get: () => gain, set: value => { gain = value; writes[i](value); } });
+    });
+    jest.mocked(createAudioPlayer).mockReturnValueOnce(first as any).mockReturnValueOnce(second as any);
+    const { result, rerender, unmount } = await renderHook(({ muted }) => useMixPreview(muted), { initialProps: { muted: new Set<number>() } });
+    const sameSource = { ...project, clips: [project.clips[0], { ...project.clips[1], trackId: 'one' }] };
+    await act(async () => { await result.current.play(sameSource, 0); });
+    expect(getExistingLocalAudioPath).toHaveBeenCalledTimes(1);
+    await act(async () => { jest.advanceTimersByTime(4000); });
+    expect(writes[0]).toHaveBeenCalledTimes(1);
+    expect(writes[1]).toHaveBeenCalledTimes(1);
+    await rerender({ muted: new Set<number>([1]) });
+    await act(async () => { jest.advanceTimersByTime(40); });
+    expect(writes[1]).toHaveBeenLastCalledWith(0);
+    expect(writes[1]).toHaveBeenCalledTimes(2);
     await unmount();
   } finally { jest.useRealTimers(); }
 });
