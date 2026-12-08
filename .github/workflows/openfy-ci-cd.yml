@@ -86,6 +86,9 @@ jobs:
       - name: Validar compatibilidade das dependencias corrigidas
         run: node --test scripts/__tests__/security-dependencies.test.mjs
 
+      - name: Validar protocolo, autenticacao e concorrencia MCP
+        run: node --test scripts/__tests__/openfy-mcp.test.mjs
+
       - name: Validar servidor OTA temporario
         run: node --test scripts/__tests__/temporary-expo-update-server.test.mjs scripts/__tests__/wait-for-ota-health.test.mjs scripts/__tests__/temporary-ota-pointer.test.mjs scripts/__tests__/ota-workflow.test.mjs scripts/__tests__/ota-local-load.test.mjs
 

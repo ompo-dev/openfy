@@ -3,6 +3,7 @@
   "main": "expo-router/entry",
   "version": "1.0.0",
   "scripts": {
+    "mcp": "node scripts/openfy-mcp.mjs",
     "postinstall": "patch-package --error-on-fail",
     "start": "expo start",
     "dev": "expo start --port 8080",

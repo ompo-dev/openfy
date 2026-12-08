@@ -19,6 +19,7 @@ import { exportMixJson } from '../../services/mix/mixJsonTransfer';
 import { pause } from '../../services/audio/playerService';
 import { getExistingLocalAudioPath } from '../../services/download/localAudioPaths';
 import { hasMixEffects } from '../../services/mix/mixEffects';
+import { prepareMixPlayback } from '../../services/mix/mixPlayback';
 
 export function MixDetail({ mixId }: { mixId: string }) {
   const router = useRouter();
@@ -111,36 +112,12 @@ export function MixDetail({ mixId }: { mixId: string }) {
     const request = ++playbackGeneration.current;
     const expectedRevision = project.revision;
     try {
-      const byId = new Map(library.map((track) => [track.spotifyId, track]));
-      const metadata = new Map(project.tracks.map((track) => [track.spotifyId, track]));
-      const plain = project.clips.length > 0 && project.clips.every((clip) =>
-        !hasMixEffects(clip) && !(clip.lane ?? 0) && !(clip.gapBeforeMs ?? 0) && clip.volume === 1 && clip.sourceStartMs === 0 &&
-        clip.sourceEndMs === metadata.get(clip.trackId)?.duration_ms && byId.get(clip.trackId)?.localAudioPath);
-      if (plain) {
-        const queue = project.clips.map((clip) => ({ ...mergeMixTrack(metadata.get(clip.trackId)!, byId.get(clip.trackId)), localOnly: true }));
-        const paths = await Promise.all(queue.map((track) => getExistingLocalAudioPath(track.localAudioPath, 0)));
-        if (paths.every(Boolean)) {
-          if (request !== playbackGeneration.current || !focused.current || projectRef.current?.revision !== expectedRevision) return;
-          await usePlayerStore.getState().playWithQueue(queue.map((track, index) => ({ ...track, localAudioPath: paths[index]! })),
-            0, `playlist:${mixId}:revision:${project.revision}`);
-          if (request !== playbackGeneration.current && usePlayerStore.getState().queueSourceId === `playlist:${mixId}:revision:${project.revision}`) await pause('mix-editor-interrupted-start');
-          return;
-        }
-      }
-      if (!project.clips.every((clip) => byId.get(clip.trackId)?.localAudioPath)) await downloadMixSources(project);
-      const output = await renderMixAudio(project);
+      const prepared=await prepareMixPlayback(project,library);
       if (request !== playbackGeneration.current || !focused.current || projectRef.current?.revision !== expectedRevision) return;
-      const cover = project.tracks.find((track) => track.spotifyId === project.clips[0]?.trackId);
       const player = usePlayerStore.getState();
-      await player.playWithQueue([{
-        spotifyId: `${mixId}_render_${project.revision}`, title: project.title,
-        artistName: [...new Set(project.tracks.map((track) => track.artistName))].join(' · '), albumName: 'Mix',
-        imageURL: (cover && (byId.get(cover.spotifyId)?.localImagePath || byId.get(cover.spotifyId)?.imageURL || cover.imageURL)) || '',
-        explicit: project.tracks.some((track) => (byId.get(track.spotifyId)?.explicit ?? track.explicit) === true),
-        localAudioPath: output.uri, localOnly: true, duration_ms: output.durationMs,
-      }], 0, `playlist:${mixId}:revision:${project.revision}`);
+      await player.playWithQueue(prepared.tracks,0,prepared.sourceId);
       if (request !== playbackGeneration.current) {
-        if (usePlayerStore.getState().queueSourceId === `playlist:${mixId}:revision:${project.revision}`) {
+        if (usePlayerStore.getState().queueSourceId === prepared.sourceId) {
           await pause('mix-editor-interrupted-start');
         }
         return;

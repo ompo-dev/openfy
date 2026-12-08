@@ -41,6 +41,7 @@ import {
 import { formatStorageSize, StorageManagerModal } from './StorageManagerModal';
 import { AudioSettingsSheet } from './AudioSettingsSheet';
 import { LyricsSettingsSheet } from './LyricsSettingsSheet';
+import { McpSettings } from './McpSettings';
 import { clearImageCache } from '../../services/images/imagePrefetch';
 import { AppText, Section as GymSection, SettingsRow, Toggle, Chevron, NativeSegmented, OptionMenu, useAppModalStore } from '../gym';
 import { useSettingsModal } from '../gym/useSettingsModal';
@@ -526,6 +527,10 @@ export const Settings = ({ onClose }: { onClose?: () => void } = {}) => {
           <ActionRow icon="document-text-outline" label="Importar mix por JSON"
             detail="Preserva os clipes e cortes" onPress={openPlaylistImport} />
           <Text style={styles.statusText}>Músicas, artistas, capas, ordem e links conhecidos são restaurados sem pesquisa de metadados. Arquivos de áudio baixados não fazem parte do JSON.</Text>
+        </Section>
+
+        <Section title="IA / MCP">
+          <McpSettings />
         </Section>
 
         <Section title="DOWNLOADS">

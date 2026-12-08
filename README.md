@@ -36,6 +36,12 @@ npm test -- --runInBand
 
 Os scripts `npm run android` e `npm run ios` compilam código nativo e exigem SDKs instalados. O postinstall aplica patches locais de dependências, portanto utilize `npm ci` e não ignore falhas do patch-package.
 
+## Integração com IA (MCP)
+
+O Openfy oferece 59 ferramentas MCP para pesquisar, organizar e reproduzir músicas, gerenciar downloads e playlists, editar mixes e controlar preferências do aplicativo. A conexão é autorizada em **Configurações → IA / MCP**.
+
+Consulte [Openfy MCP](docs/openfy-mcp.md) para configuração STDIO/HTTP, pareamento, permissões e testes de integração.
+
 ## Como funciona
 
 1. A biblioteca guarda metadados, capas, relações entre músicas, álbuns e playlists sem exigir o download do áudio.

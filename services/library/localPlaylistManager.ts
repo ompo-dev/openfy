@@ -121,23 +121,25 @@ export const upsertLocalPlaylist = (
 
 export const createLocalPlaylist = (
   title: string,
-  description = ''
+  description = '',
+  trackIds: string[] = []
 ): Promise<LocalPlaylist> =>
   upsertLocalPlaylist({
     sourcePlatform: 'local',
     sourceId: createSourceId(),
     title,
     description,
-    trackIds: [],
+    trackIds,
   });
 
 export const updateLocalPlaylist = (
   playlistId: string,
-  update: LocalPlaylistUpdate
+  update: LocalPlaylistUpdate,
+  options: { preserveTracks?: boolean } = {}
 ): Promise<LocalPlaylist | null> => executeCommand({
   name: 'playlist.update',
   category: 'playlist',
-  idempotencyKey: `${playlistId}:${JSON.stringify(Object.entries(update).sort(([a], [b]) => a.localeCompare(b)))}`,
+  idempotencyKey: `${playlistId}:${Boolean(options.preserveTracks)}:${JSON.stringify(Object.entries(update).sort(([a], [b]) => a.localeCompare(b)))}`,
   successTtlMs: 0,
   execute: async () => {
   let saved: LocalPlaylist | null = null;
@@ -145,6 +147,9 @@ export const updateLocalPlaylist = (
     const playlists = await getLocalPlaylists();
     const current = playlists.find((playlist) => playlist.id === playlistId);
     if (!current) return;
+    if (options.preserveTracks && update.trackIds && current.trackIds.some(id => !update.trackIds!.includes(id))) {
+      throw new Error('Playlist mudou ou contém músicas não incluídas; consulte a playlist antes de reordenar.');
+    }
 
     const title = update.title === undefined
       ? current.title
