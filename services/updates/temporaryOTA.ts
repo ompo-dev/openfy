@@ -41,6 +41,7 @@ const isTemporaryUpdateUrl = (value: unknown): value is string => {
     return (
       url.protocol === 'https:' &&
       /^[a-z0-9-]+\.trycloudflare\.com$/i.test(url.hostname) &&
+      !url.port &&
       url.pathname === '/api/manifest' &&
       !url.search &&
       !url.hash &&
@@ -62,7 +63,7 @@ const parsePointer = (value: unknown): TemporaryOTAPointer | null => {
     (pointer.updateId !== undefined && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(pointer.updateId)) ||
     (pointer.createdAt !== undefined && !Number.isFinite(Date.parse(pointer.createdAt))) ||
     typeof pointer.expiresAt !== 'string' ||
-    !Number.isSafeInteger(pointer.runId)
+    !Number.isSafeInteger(pointer.runId) || (pointer.runId ?? 0) <= 0
   ) {
     return null;
   }

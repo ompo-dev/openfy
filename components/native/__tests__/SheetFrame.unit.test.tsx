@@ -90,7 +90,8 @@ describe('shared player modal surface', () => {
     expect(screen.getByTestId('gym-sheet-gesture-root')).toBeTruthy();
     await fireEvent(screen.getByTestId('gym-sheet-header'), 'layout', { nativeEvent: { layout: { height: 84, width: 393, x: 0, y: 0 } } });
     const list = screen.getByTestId('edge-list');
-    expect(StyleSheet.flatten(list.props.contentContainerStyle)).toMatchObject({ paddingTop: 100, paddingBottom: 50, paddingHorizontal: 16 });
+    expect(StyleSheet.flatten(list.props.contentContainerStyle)).toMatchObject({ paddingTop: 100, paddingBottom: 82, paddingHorizontal: 16 });
+    expect(screen.getByTestId('modal-bottom-fade', { includeHiddenElements: true })).toHaveStyle({ height: 66, bottom: 0 });
     expect(list.props.contentInsetAdjustmentBehavior).toBe('never');
     expect(list.props.automaticallyAdjustContentInsets).toBe(false);
     expect(screen.queryByTestId('gym-sheet-header-glass')).toBeNull();
@@ -120,6 +121,7 @@ describe('shared player modal surface', () => {
     expect(modal.props.presentationStyle).toBe('pageSheet');
     expect(modal.props.transparent).toBe(false);
     expect(screen.getByTestId('gym-sheet-scroll')).toBeTruthy();
+    expect(screen.getByTestId('modal-bottom-fade', { includeHiddenElements: true })).toBeTruthy();
   });
 
   it('gives custom scrolling content the same side margins and bottom clearance as regular sheets', async () => {
@@ -127,6 +129,7 @@ describe('shared player modal surface', () => {
       <Text>Settings</Text>
     </SheetFrame>);
     const style = StyleSheet.flatten(screen.getByTestId('gym-sheet-custom-content').props.style);
+    expect(screen.queryByTestId('modal-bottom-fade', { includeHiddenElements: true })).toBeNull();
     expect(style.paddingHorizontal).toBe(16);
     expect(style.paddingTop).toBeGreaterThanOrEqual(16);
     expect(style.paddingBottom).toBeGreaterThanOrEqual(16);

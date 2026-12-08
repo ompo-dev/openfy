@@ -27,7 +27,7 @@ import { HeaderIconButton } from '../gym';
 import { PlaylistSheetAction } from '../LocalPlaylist/PlaylistForm';
 import { PlaylistTrackPickerModal } from '../LocalPlaylist/PlaylistTrackPickerModal';
 import { saveMixProject } from '../../services/mix/mixRepository';
-import { applyMixGroupEffects, insertMixGroupCopy, moveMixGroup, slipMixGroup, trimMixGroup, compactMixLanes, createMixId, MIN_CLIP_MS, clipDuration, formatMixTime, insertMixClipCopy, mixDuration, mixTimeline, moveMixClip, placeMixClip, replaceMixClipSource, slipMixClip, splitMixClip, trimMixClipAtPosition,
+import { applyMixGroupEffects, insertMixGroupCopy, moveMixGroup, slipMixGroup, trimMixGroup, compactMixLanes, createMixId, MIN_CLIP_MS, MAX_MIX_CLIPS, clipDuration, formatMixTime, insertMixClipCopy, mixDuration, mixTimeline, moveMixClip, placeMixClip, replaceMixClipSource, slipMixClip, splitMixGroup, trimMixClipAtPosition,
   validateMixClips, type MixClip, type MixProject } from '../../services/mix/mixTimeline';
 import { log } from '../../utils/appLogger';
 import { useMixPreview } from './useMixPreview';
@@ -322,8 +322,8 @@ export function MixEditor({ project, library, onClose, onSaved, editorRef, onGes
     </View> : <View testID="mix-editor-toolbar" style={S.inspector}>
       {multi ? <Text style={[S.secondary, { paddingHorizontal: 8 }]}>{selection.length} clipes selecionados</Text> : null}
       <HorizontalFadeScrollView fadeColor={COLORS.PRIMARY} fadeWidth={30} contentContainerStyle={S.editTools}>
-        <Tool label="Dividir no cursor" caption="Dividir" icon={Scissors} disabled={!splittable.length}
-          onPress={() => commit(splittable.reduce((next, clip) => splitMixClip(next, clip.id, preview.position), clips), 'split')} />
+        <Tool label="Dividir no cursor" caption="Dividir" icon={Scissors} disabled={!splittable.length || clips.length + splittable.length > MAX_MIX_CLIPS}
+          onPress={() => commit(splitMixGroup(clips, selectionIds, preview.position), 'split')} />
         <Tool label="Volume do clipe" caption="Volume" icon={Volume2} hasIndicator={hasAudioMods} disabled={!selected || !track} onPress={() => {
           if (!selected) return;
           effectChanges.current = {};

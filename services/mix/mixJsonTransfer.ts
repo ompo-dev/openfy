@@ -1,7 +1,7 @@
 import { exportPlaylistJson, parsePlaylistJson, restorePortableTracks, MAX_PLAYLIST_JSON_LENGTH,
   type PortablePlaylist } from '../library/playlistJsonTransfer';
 import { importMixProject } from './mixRepository';
-import { validateMixClips, type MixClip, type MixProject } from './mixTimeline';
+import { MAX_MIX_CLIPS, validateMixClips, type MixClip, type MixProject } from './mixTimeline';
 import { useLibraryStore } from '../../stores/useLibraryStore';
 
 type PortableMix = { format: 'openfy.mix'; version: 1 | 2 | 3 | 4; sources: PortablePlaylist; clips: MixClip[] };
@@ -26,6 +26,7 @@ export const parseMixJson = (raw: string): PortableMix => {
   if (!data || data.format !== 'openfy.mix' || (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4) || !data.sources || !Array.isArray(data.clips)) {
     throw new Error('Formato ou versão de mix inválidos.');
   }
+  if (data.clips.length > MAX_MIX_CLIPS) throw new Error('O mix aceita até 200 clipes.');
   const sources = parsePlaylistJson(JSON.stringify(data.sources));
   if (sources.tracks.some((track) => track.duration_ms < 100)) throw new Error('Duração de fonte inválida.');
   const clips = data.clips.map((clip) => {

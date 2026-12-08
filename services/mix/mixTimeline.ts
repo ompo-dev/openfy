@@ -3,6 +3,7 @@ import type { CatalogTrackInput } from '../library/catalogLibrary';
 export type MixClip = { id: string; trackId: string; sourceStartMs: number; sourceEndMs: number; volume: number; lane?: number; gapBeforeMs?: number;
   fadeInMs?: number; fadeOutMs?: number; duckAmount?: number; beatsMs?: number[] };
 export const MAX_MIX_LANES = 8;
+export const MAX_MIX_CLIPS = 200;
 export const MAX_MIX_DURATION_MS = 24 * 60 * 60 * 1000;
 export type MixProject = {
   version: 1; id: string; title: string; description: string; revision: number;
@@ -19,7 +20,17 @@ export const compactMixLanes = (clips: MixClip[]): MixClip[] => {
     return lane === (clip.lane ?? 0) ? clip : { ...clip, lane };
   });
 };
-export const mixDuration = (clips: MixClip[]) => mixTimeline(clips).reduce((total, clip) => Math.max(total, clip.endMs), 0);
+export const mixDuration = (clips: MixClip[]) => {
+  const ends = new Map<number, number>();
+  let total = 0;
+  for (const clip of clips) {
+    const lane = clip.lane ?? 0;
+    const end = (ends.get(lane) ?? 0) + (clip.gapBeforeMs ?? 0) + clipDuration(clip);
+    ends.set(lane, end);
+    total = Math.max(total, end);
+  }
+  return total;
+};
 export const mixTimeline = (clips: MixClip[]) => {
   const cursors = new Map<number, number>();
   return clips.map((clip) => {
@@ -34,10 +45,10 @@ export const validateMixClips = (clips: MixClip[], tracks: CatalogTrackInput[]) 
   const byId = new Map(tracks.map((track) => [track.spotifyId, track]));
   if (byId.size !== tracks.length) throw new Error('Fontes de áudio duplicadas.');
   const ids = new Set<string>();
-  if (clips.length > 200) throw new Error('O mix aceita até 200 clipes.');
+  if (clips.length > MAX_MIX_CLIPS) throw new Error('O mix aceita até 200 clipes.');
   for (const clip of clips) {
     const track = byId.get(clip.trackId);
-    if (!track || !clip.id || ids.has(clip.id) || !Number.isInteger(clip.lane ?? 0) ||
+    if (!track || !Number.isFinite(track.duration_ms) || typeof clip.id !== 'string' || !clip.id || clip.id.length > 256 || ids.has(clip.id) || !Number.isInteger(clip.lane ?? 0) ||
       (clip.lane ?? 0) < 0 || (clip.lane ?? 0) >= MAX_MIX_LANES ||
       !Number.isSafeInteger(clip.gapBeforeMs ?? 0) || (clip.gapBeforeMs ?? 0) < 0 ||
       ![clip.sourceStartMs, clip.sourceEndMs, clip.volume].every(Number.isFinite) ||
@@ -106,6 +117,7 @@ export const trimMixClipAtPosition = (clips: MixClip[], id: string, startMs: num
   });
 
 export const splitMixClip = (clips: MixClip[], id: string, positionMs: number): MixClip[] => {
+  if (clips.length >= MAX_MIX_CLIPS || !Number.isFinite(positionMs)) return clips;
   const entry = mixTimeline(clips).find((clip) => clip.id === id);
   if (!entry) return clips;
   const offset = Math.round(positionMs - entry.startMs);
@@ -115,6 +127,15 @@ export const splitMixClip = (clips: MixClip[], id: string, positionMs: number): 
     { ...fitEffects({ ...clip, ...(clip.fadeInMs !== undefined ? { fadeInMs: 0 } : {}) }, clip.sourceStartMs + offset, clip.sourceEndMs), id: createMixId(), ...(clip.gapBeforeMs !== undefined ? { gapBeforeMs: 0 } : {}) },
   ] : [clip]);
 };
+
+/** Split a selection atomically, without partly committing at the clip limit. */
+export function splitMixGroup(clips: MixClip[], ids: ReadonlySet<string>, positionMs: number): MixClip[] {
+  if (!Number.isFinite(positionMs)) return clips;
+  const targets = mixTimeline(clips).filter(clip => ids.has(clip.id) &&
+    positionMs - clip.startMs >= MIN_CLIP_MS && clip.endMs - positionMs >= MIN_CLIP_MS);
+  if (!targets.length || clips.length + targets.length > MAX_MIX_CLIPS) return clips;
+  return targets.reduce((next, clip) => splitMixClip(next, clip.id, positionMs), clips);
+}
 
 export const moveMixClip = (clips: MixClip[], from: number, to: number): MixClip[] => {
   if (from < 0 || to < 0 || from >= clips.length || to >= clips.length || from === to) return clips;
@@ -135,12 +156,13 @@ export const placeMixClip = (clips: MixClip[], id: string, lane: number, request
   let cursor = 0;
   let best = -1;
   let distance = Infinity;
-  for (const end of [...occupied.map((clip) => clip.startMs), MAX_MIX_DURATION_MS]) {
+  for (let i = 0; i <= occupied.length; i++) {
+    const next = occupied[i];
+    const end = next?.startMs ?? MAX_MIX_DURATION_MS;
     if (end - cursor >= duration) {
       const candidate = Math.max(cursor, Math.min(end - duration, target));
       if (Math.abs(candidate - target) < distance) { best = candidate; distance = Math.abs(candidate - target); }
     }
-    const next = occupied.find((clip) => clip.startMs === end);
     if (next) cursor = next.endMs;
   }
   if (best < 0 || (moving.lane === lane && moving.startMs === best)) return clips;
@@ -157,7 +179,7 @@ export const placeMixClip = (clips: MixClip[], id: string, lane: number, request
 
 /** Copy a clip with a new identity; place it without disturbing existing audio. */
 export function insertMixClipCopy(clips: MixClip[], clip: MixClip, id: string, lane: number, position: number, forwardOnly = false): MixClip[] {
-  if (clips.length >= 200 || clips.some((item) => item.id === id) || !Number.isInteger(lane) || lane < 0 || lane >= MAX_MIX_LANES || !Number.isFinite(position)) return clips;
+  if (clips.length >= MAX_MIX_CLIPS || !id || id.length > 256 || clips.some((item) => item.id === id) || !Number.isInteger(lane) || lane < 0 || lane >= MAX_MIX_LANES || !Number.isFinite(position)) return clips;
   const duration = clipDuration(clip);
   const occupied = mixTimeline(clips).filter((item) => item.lane === lane);
   let target = Math.max(0, Math.round(position));
@@ -203,12 +225,18 @@ export function moveMixGroup(clips: MixClip[], ids: ReadonlySet<string>, anchorI
 
 /** Find a common forward offset for all copies, preserving lane and timing. */
 export function insertMixGroupCopy(clips: MixClip[], group: ReturnType<typeof mixTimeline>, ids: string[], requestedMs: number): MixClip[] {
-  if (!group.length || ids.length !== group.length || clips.length + group.length > 200) return clips;
+  if (!group.length || ids.length !== group.length || clips.length + group.length > MAX_MIX_CLIPS || !Number.isFinite(requestedMs)) return clips;
+  const seen = new Set(clips.map(clip => clip.id));
+  for (const id of ids) {
+    if (typeof id !== 'string' || !id || id.length > 256 || seen.has(id)) return clips;
+    seen.add(id);
+  }
   const first = Math.min(...group.map((clip) => clip.startMs));
   const occupied = mixTimeline(clips);
   let base = Math.max(0, Math.round(requestedMs));
   // Each conflict advances to the end of one existing clip; the search is finite.
-  while (base + Math.max(...group.map((clip) => clip.endMs - first)) <= MAX_MIX_DURATION_MS) {
+  const span = Math.max(...group.map((clip) => clip.endMs - first));
+  while (base + span <= MAX_MIX_DURATION_MS) {
     let nextBase = base;
     for (const clip of group) for (const other of occupied) {
       if (clip.lane !== other.lane) continue;
@@ -231,6 +259,9 @@ export function insertMixGroupCopy(clips: MixClip[], group: ReturnType<typeof mi
 
 /** Apply the same requested effect, preserving unrelated settings per clip. */
 export function applyMixGroupEffects(clips: MixClip[], ids: ReadonlySet<string>, changes: Pick<MixClip, 'fadeInMs' | 'fadeOutMs' | 'duckAmount'> & { volume?: number }): MixClip[] {
+  if ([changes.fadeInMs, changes.fadeOutMs, changes.duckAmount, changes.volume].some(value =>
+    value !== undefined && (!Number.isFinite(value) || value < 0)) ||
+    (changes.volume ?? 0) > 1 || (changes.duckAmount ?? 0) > 1) return clips;
   return clips.map((clip) => {
     if (!ids.has(clip.id)) return clip;
     const next = { ...clip, ...changes };

@@ -96,6 +96,20 @@ describe('prepareTemporaryOTAUpdate', () => {
     expect(Updates.setUpdateURLAndRequestHeadersOverride).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { updateUrl: 'https://pending-ci.trycloudflare.com:8443/api/manifest' },
+    { updateUrl: 'https://pending-ci.trycloudflare.com.evil.example/api/manifest' },
+    { updateUrl: 'https://user:pass@pending-ci.trycloudflare.com/api/manifest' },
+    { runId: -1 },
+  ])('rejects malformed or unauthorized pointer fields: %o', async (fields) => {
+    const fetcher = jest.fn().mockResolvedValue({
+      status: 200, ok: true, json: async () => ({ ...pendingPointer, ...fields }),
+    });
+    await expect(prepareTemporaryOTAUpdate('manual', { fetcher, now: () => now })).resolves.toEqual({ status: 'inactive' });
+    expect(Updates.setUpdateURLAndRequestHeadersOverride).not.toHaveBeenCalled();
+    expect(AsyncStorage.setItem).not.toHaveBeenCalled();
+  });
+
   it('treats the already-running bundle as up to date without reconfiguring OTA', async () => {
     const updateUrl = 'https://openfy-ci.trycloudflare.com/api/manifest';
     const fetcher = jest.fn().mockResolvedValue({

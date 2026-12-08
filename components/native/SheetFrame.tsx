@@ -50,6 +50,9 @@ export function SheetFrame({ children, contentHeight, artworkURL: _artworkURL, c
   return <GymSheetFrame {...props} renderHeaderBackdrop={(headerHeight, color) =>
     <ScreenEdgeFade edge="top" color={color} height={headerHeight + HEADER_FADE_HEIGHT + (size === 'sheet' ? 8 : 0)}
       style={{ zIndex: 0, ...(size === 'sheet' ? { top: -8, left: -16, right: -16 } : {}) }} />}
+    renderBottomBackdrop={size === 'full' ? (color, safeArea) =>
+      <ScreenEdgeFade testID="modal-bottom-fade" edge="bottom" color={color} height={safeArea + 32} /> : undefined}
+    bottomBackdropClearance={32}
     renderScrollContent={renderScrollContent} centerTitle={centerTitle} keyboardAwareScroll={keyboardAwareScroll} size={size} scroll={scroll}>
     {scroll ? content : <View testID="sheet-frame-content" style={[
       { minHeight: 0, minWidth: 0, width: '100%', flexShrink: 1 },

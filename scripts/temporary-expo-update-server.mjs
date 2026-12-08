@@ -108,8 +108,17 @@ export async function createExpoUpdateServer({
     manifestsByPlatform.set(platform, { launch, assets });
   }
 
-  const server = createServer(async (request, response) => {
-    const url = new URL(request.url || '/', 'http://127.0.0.1');
+  const server = createServer({ requestTimeout: 30000, headersTimeout: 10000, maxHeaderSize: 16384 }, (request, response) => {
+    let url;
+    try {
+      const target = request.url || '/';
+      if (target.length > 8192 || !target.startsWith('/') || target.startsWith('//')) throw new Error('Invalid target');
+      url = new URL(target, 'http://127.0.0.1');
+    } catch {
+      response.writeHead(400, { 'cache-control': 'no-store' });
+      response.end('Invalid request target.');
+      return;
+    }
 
     if (request.method === 'GET' && url.pathname === '/health') {
       response.writeHead(200, { 'content-type': 'application/json' });
@@ -214,6 +223,8 @@ export async function createExpoUpdateServer({
     response.writeHead(404, { 'cache-control': 'no-store' });
     response.end('Not found.');
   });
+  server.maxHeadersCount = 100;
+  server.keepAliveTimeout = 5000;
 
   return server;
 }

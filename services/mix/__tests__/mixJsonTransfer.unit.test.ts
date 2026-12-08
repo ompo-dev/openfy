@@ -55,6 +55,16 @@ it('rejects invalid ranges and unknown clip sources before changing storage', as
   expect(upsertCatalogTracks).not.toHaveBeenCalled();
   expect(await getMixProjects()).toEqual([]);
 });
+it('rejects oversized clip collections and duplicate clip ids before touching storage', async () => {
+  const doc = JSON.parse(await exportMixJson(project));
+  const first = doc.clips[0];
+  doc.clips = Array.from({ length: 201 }, (_, i) => ({ ...first, id: String(i) }));
+  await expect(importMixJson(JSON.stringify(doc))).rejects.toThrow(/200 clipes/);
+  doc.clips = [first, first];
+  await expect(importMixJson(JSON.stringify(doc))).rejects.toThrow();
+  expect(upsertCatalogTracks).not.toHaveBeenCalled();
+  expect(await getMixProjects()).toEqual([]);
+});
 it('round-trips version four audio effects and source-relative beat markers', async () => {
   const edited = { ...project, clips: [{ ...project.clips[0], fadeInMs: 1000, fadeOutMs: 2000, duckAmount: 0.6, beatsMs: [1500, 2000, 2500] }, project.clips[1]] };
   const raw = await exportMixJson(edited);

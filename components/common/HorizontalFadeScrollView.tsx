@@ -7,7 +7,7 @@ import { COLORS } from '@config';
 
 type Edges = { left: boolean; right: boolean };
 export function horizontalScrollEdges(offset: number, viewport: number, content: number): Edges {
-  if (viewport <= 0 || content <= viewport + 1) return { left: false, right: false };
+  if (![offset, viewport, content].every(Number.isFinite) || viewport <= 0 || content <= viewport + 1) return { left: false, right: false };
   return { left: offset > 1, right: offset < content - viewport - 1 };
 }
 
@@ -40,16 +40,17 @@ export function HorizontalFadeEdges({ left, right, color = COLORS.PRIMARY, width
 export function HorizontalFadeMask({ left, right, width = 28, style, children }: Edges & {
   width?: number; style?: StyleProp<ViewStyle>; children: React.ReactNode;
 }) {
+  const safeWidth = Number.isFinite(width) ? Math.max(0, width) : 0;
   if (Platform.OS === 'web') {
-    const start = STOPS.map((stop, i) => `rgba(0,0,0,${left ? 1 - ALPHAS[i] : 1}) ${stop * width}px`);
-    const end = STOPS.map((stop, i) => `rgba(0,0,0,${right ? ALPHAS[i] : 1}) calc(100% - ${(1 - stop) * width}px)`);
+    const start = STOPS.map((stop, i) => `rgba(0,0,0,${left ? 1 - ALPHAS[i] : 1}) min(${stop * safeWidth}px, ${stop * 50}%)`);
+    const end = STOPS.map((stop, i) => `rgba(0,0,0,${right ? ALPHAS[i] : 1}) calc(100% - min(${(1 - stop) * safeWidth}px, ${(1 - stop) * 50}%))`);
     const mask = `linear-gradient(to right, ${[...start, ...end].join(', ')})`;
     return <View style={[style, { maskImage: mask, WebkitMaskImage: mask } as ViewStyle]}>{children}</View>;
   }
   return <MaskedView style={style} androidRenderingMode="software" maskElement={<View style={S.mask}>
-    <LinearGradient colors={left ? horizontalFadeColors('#000000', true) : ['#000000', '#000000']} locations={left ? STOPS : undefined} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ width }} />
+    <LinearGradient colors={left ? horizontalFadeColors('#000000', true) : ['#000000', '#000000']} locations={left ? STOPS : undefined} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ width: safeWidth, maxWidth: '50%' }} />
     <View style={S.maskCenter} />
-    <LinearGradient colors={right ? horizontalFadeColors('#000000') : ['#000000', '#000000']} locations={right ? STOPS : undefined} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ width }} />
+    <LinearGradient colors={right ? horizontalFadeColors('#000000') : ['#000000', '#000000']} locations={right ? STOPS : undefined} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ width: safeWidth, maxWidth: '50%' }} />
   </View>}>{children}</MaskedView>;
 }
 
@@ -104,7 +105,7 @@ export const HorizontalFadeScrollView = React.forwardRef<ScrollView, Props>(func
 const S = StyleSheet.create({
   frame: { position: 'relative', flexGrow: 0, alignSelf: 'stretch', overflow: 'hidden' },
   scroll: { flexGrow: 0 },
-  edge: { position: 'absolute', top: 0, bottom: 0, zIndex: 10 },
+  edge: { position: 'absolute', top: 0, bottom: 0, maxWidth: '50%', zIndex: 10 },
   mask: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, flexDirection: 'row' },
   maskCenter: { flex: 1, backgroundColor: '#000000' },
 });

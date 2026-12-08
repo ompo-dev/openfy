@@ -84,7 +84,7 @@ jobs:
         run: node --test scripts/__tests__/metro-features.test.cjs
 
       - name: Validar servidor OTA temporario
-        run: node --test scripts/__tests__/temporary-expo-update-server.test.mjs scripts/__tests__/wait-for-ota-health.test.mjs scripts/__tests__/temporary-ota-pointer.test.mjs scripts/__tests__/ota-workflow.test.mjs
+        run: node --test scripts/__tests__/temporary-expo-update-server.test.mjs scripts/__tests__/wait-for-ota-health.test.mjs scripts/__tests__/temporary-ota-pointer.test.mjs scripts/__tests__/ota-workflow.test.mjs scripts/__tests__/ota-local-load.test.mjs
 
   preparar-ota:
     name: Preparar bundle OTA

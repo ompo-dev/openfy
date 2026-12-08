@@ -11,6 +11,7 @@ import { BOTTOM_NAVIGATION_HEIGHT, HEADER_HEIGHT } from '@config';
 
 import { styles } from './styles';
 import { translations } from '@data';
+import { ScreenEdgeFade } from '../common/ScreenEdgeFade';
 
 export const Search = () => {
   const [browseCategories, setBrowseCategories] = React.useState<
@@ -64,7 +65,7 @@ export const Search = () => {
         initialNumToRender={initRenderAmount}
         maxToRenderPerBatch={maxRenderPerBatchAmount}
         windowSize={outsideOfVisibleAreKeptInMemoryAmount}
-        contentContainerStyle={styles.flatList}
+        contentContainerStyle={[styles.flatList, { paddingBottom: 40 }]}
         columnWrapperStyle={styles.flatListColumnWrapper}
         numColumns={numColumns}
         style={styles.scrollView}
@@ -72,6 +73,7 @@ export const Search = () => {
           <Text style={styles.headerText}>{translations.browseAll}</Text>
         }
       />
+      <ScreenEdgeFade edge="bottom" height={40} />
     </View>
   );
 };

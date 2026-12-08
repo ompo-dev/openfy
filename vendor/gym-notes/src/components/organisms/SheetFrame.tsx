@@ -39,6 +39,9 @@ interface SheetFrameProps {
   persistentHeaderGlass?: boolean;
   /** Optional host-provided decorative header treatment. */
   renderHeaderBackdrop?: (height: number, color: string) => ReactNode;
+  /** Optional host-provided bottom fade for full-page scrollable content. */
+  renderBottomBackdrop?: (color: string, safeArea: number) => ReactNode;
+  bottomBackdropClearance?: number;
   dimBackdrop?: boolean;
   children: ReactNode;
   headerLeading?: ReactNode;
@@ -78,6 +81,8 @@ export function SheetFrame({
   allowSwipeDismissal = true,
   persistentHeaderGlass = false,
   renderHeaderBackdrop,
+  renderBottomBackdrop,
+  bottomBackdropClearance = 0,
   dimBackdrop = true,
   children,
   headerLeading,
@@ -201,7 +206,7 @@ export function SheetFrame({
       style: styles.fill,
       contentContainerStyle: [styles.contentFull, {
         paddingTop: headerHeight + Spacing.four,
-        paddingBottom: Spacing.four + insets.bottom + scrollBottomInset,
+        paddingBottom: Spacing.four + insets.bottom + scrollBottomInset + (renderBottomBackdrop ? bottomBackdropClearance : 0),
       }],
       keyboardShouldPersistTaps: 'handled',
       keyboardDismissMode: 'interactive',
@@ -236,6 +241,7 @@ export function SheetFrame({
             }]}>{children}</View>
           )}
 
+          {chrome && (renderScrollContent || scroll) ? renderBottomBackdrop?.(colors.background, insets.bottom) : null}
           {chrome ? <View testID="gym-sheet-header"
             style={[styles.headerBar, renderHeaderBackdrop && { overflow: 'visible' }]}
             onLayout={({ nativeEvent }) =>
@@ -291,9 +297,10 @@ export function SheetFrame({
 
   const content = scroll ? (
     <ScrollView
-      style={styles.sheetScroll}
+      style={[styles.sheetScroll, chrome && renderHeaderBackdrop && { marginTop: -(headerHeight || 64) }]}
       contentContainerStyle={[
         styles.content,
+        chrome && renderHeaderBackdrop && { paddingTop: (headerHeight || 64) + Spacing.four },
         scrollBottomInset > 0 && { paddingBottom: scrollBottomInset },
       ]}
       showsVerticalScrollIndicator={false}
