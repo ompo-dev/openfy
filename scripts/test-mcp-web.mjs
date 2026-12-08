@@ -1,4 +1,4 @@
-// Real Openfy browser integration: isolated storage, synthetic catalog, local network only.
+// Explicit public tunnel integration: isolated browser storage and synthetic catalog only.
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -7,14 +7,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
-import { createGateway } from '../gateway/server.mjs';
 const app=new URL(process.argv[2]||'http://localhost:8091/library/settings');
 if(app.protocol!=='http:'||!['localhost','127.0.0.1'].includes(app.hostname))throw Error('Use a loopback Openfy web server.');
 const binary=process.env.OPENFY_BROWSER||path.join(process.env['ProgramFiles(x86)']||'','Microsoft/Edge/Application/msedge.exe');
 if(!existsSync(binary))throw Error('Set OPENFY_BROWSER to a Chromium executable.');
-const endpoint='http://127.0.0.1:8766';
-const bridge=createGateway({origin:endpoint,allowLocal:true,webOrigins:[app.origin],timeoutMs:20000});
-await new Promise((resolve,reject)=>{bridge.server.once('error',reject);bridge.server.listen(8766,'127.0.0.1',resolve);});
 const dir=await mkdtemp(path.join(os.tmpdir(),'openfy-mcp-web-'));
 const browser=spawn(binary,['--headless=new','--remote-debugging-port=0','--user-data-dir='+dir,'--no-first-run','--disable-background-networking','--disable-extensions','--window-size=430,932','about:blank'],{stdio:'ignore'});
 let socket;
@@ -40,7 +36,7 @@ try{
     else if(e.method==='Runtime.exceptionThrown')errors.push(e.params.exceptionDetails.exception?.description?.split('\n')[0]||e.params.exceptionDetails.text);
     else if(e.method==='Fetch.requestPaused'){
       const p=e.params,u=new URL(p.request.url);
-      const allowed=(u.origin===app.origin&&!u.pathname.startsWith('/api/'))||u.origin===endpoint;
+      const allowed=(u.origin===app.origin&&!u.pathname.startsWith('/api/'))||(u.protocol==='https:'&&u.hostname.endsWith('.tunnelmole.net')&&u.pathname==='/health');
       void send(allowed?'Fetch.continueRequest':'Fetch.failRequest',allowed?{requestId:p.requestId}:{requestId:p.requestId,errorReason:'BlockedByClient'}).catch(()=>{});
     }
   };
@@ -75,9 +71,10 @@ try{
   })()`);
   const hasText=label=>evaluate('document.body.innerText.includes('+JSON.stringify(label)+')');
   await click('Habilitar MCP');
-  await eventually(()=>hasText('Disponível para sua IA'),'actual app paired',100);
-  const url=await evaluate('document.body.innerText.match(/http:\\/\\/127\\.0\\.0\\.1:8766\\/mcp\\/[a-f0-9-]+/)?.[0]');
+  await eventually(()=>hasText('túnel HTTPS verificado'),'actual app public tunnel',300);
+  const url=await evaluate('document.body.innerText.match(/https:\\/\\/[a-z0-9.-]+\\.tunnelmole\\.net\\/mcp\\/[a-f0-9-]+/)?.[0]');
   assert.ok(url);
+  const endpoint=new URL(url).origin;
   await click('Permissões');
   for(const label of ['Playlists: Editar','Mixes: Editar','Preferências: Editar'])await click(label);
   await click('Salvar integração');
@@ -155,10 +152,10 @@ try{
   await eventually(async()=>!await hasText(url),'revoked link removed');
   assert.equal((await fetch(url,{method:'POST',headers:{authorization:'Bearer '+clientToken}})).status,404);
   await click('Habilitar MCP');
-  await eventually(()=>hasText('Desativado'),'final disconnect');
+  await eventually(()=>hasText('Servidor e túnel encerrados'),'final disconnect');
   assert.deepEqual(errors,[]);
   console.log('MCP_WEB_E2E '+JSON.stringify({tools:tools.length,libraryTracks:3,playlistTracks:3,mixClips:3,playbackSpeed:1.25,undoRedo:true,portableImports:true,destructiveDenied:true,destructiveAuthorized:true,remainingLibraryTracks:2,disconnected:true,jsErrors:errors.length}));
 }finally{
-  socket?.close();browser.kill();await bridge.close();
+  socket?.close();browser.kill();
   await sleep(500);await rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:250}).catch(()=>{});
 }

@@ -1,0 +1,3 @@
+import type { EmbeddedIntegration,HttpRequest,HttpResponse } from './embeddedServer';
+export type Approval={id:string;code:string;name:string;client:string;expires:number};
+export function createEmbeddedOAuth(options:{random:()=>string;uuid:()=>string;digest:(value:string)=>Promise<string>;getIntegration:(id:string)=>(EmbeddedIntegration&{name?:string})|undefined;onChange:(approvals:Approval[])=>void;now?:()=>number}):{handle:(req:HttpRequest,origin:string)=>Promise<HttpResponse|null>;authorize:(integration:EmbeddedIntegration,header:string|undefined)=>boolean;decide:(id:string,code:string,approve:boolean)=>void;list:()=>Approval[];revoke:(id:string)=>void;clear:()=>void;authorized:(id:string)=>number};

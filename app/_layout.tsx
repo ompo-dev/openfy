@@ -35,7 +35,6 @@ import { useConnectivityStore } from '../stores/useConnectivityStore';
 import { useOTAStartupUpdate } from '../hooks/useOTAStartupUpdate';
 import { AppUpdateScreen } from '../components/Updates/AppUpdateScreen';
 import { SettingsModalHost } from '../components/Settings/SettingsModalHost';
-import { restoreGateway } from '../src/mcp/gatewayDevice';
 
 import 'react-native-reanimated';
 
@@ -105,7 +104,6 @@ export default function RootLayout() {
 
   const interfaceReady = fontsLoaded || !!fontError;
   const startupUpdate = useOTAStartupUpdate(interfaceReady);
-  React.useEffect(()=>{if(interfaceReady&&startupUpdate.settled)void restoreGateway();},[interfaceReady,startupUpdate.settled]);
   const { isDownloading: isDownloadingUpdate } = useOTAUpdates({ enabled: startupUpdate.settled });
   const [updateDismissed, setUpdateDismissed] = React.useState(false);
   const backgroundDownload = isDownloadingUpdate || startupUpdate.isNativeDownloading;

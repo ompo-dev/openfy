@@ -40,7 +40,7 @@ Os scripts `npm run android` e `npm run ios` compilam código nativo e exigem SD
 
 O Openfy oferece 59 ferramentas MCP para pesquisar, organizar e reproduzir músicas, gerenciar downloads e playlists, editar mixes e controlar preferências do aplicativo. A conexão é autorizada em **Configurações → IA / MCP**.
 
-Habilite o MCP, crie integrações com permissões independentes e copie o link HTTPS. O cliente de IA solicita autorização por OAuth e o usuário confirma o código no aplicativo. Consulte [Gateway MCP](docs/openfy-mcp-gateway.md) para implantação, configuração e validação. A documentação do [bridge legado](docs/openfy-mcp.md) permanece como referência técnica.
+Habilite o MCP no aparelho, crie integrações com permissões independentes e copie o link HTTPS verificado. O próprio aplicativo implementa o servidor MCP e OAuth; Tunnelmole apenas encaminha requisições públicas. Consulte [MCP embarcado](docs/openfy-mcp-embedded.md). O [gateway legado](docs/openfy-mcp-gateway.md) permanece como referência, mas não é necessário para usar a integração atual.
 
 ## Como funciona
 

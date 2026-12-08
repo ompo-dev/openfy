@@ -1,12 +1,12 @@
 import * as React from 'react';
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import { enableGateway, disableGateway, getGatewayState, subscribeGateway, saveIntegration, revokeIntegration, decideApproval, gatewayConfigured, gatewayPersistent, type Integration } from '../../src/mcp/gatewayDevice';
+import { enableEmbedded, disableEmbedded, getEmbeddedState, subscribeEmbedded, saveEmbeddedIntegration, revokeEmbeddedIntegration, decideEmbeddedApproval, type Integration } from '../../src/mcp/embeddedDevice';
 import { defaultPolicy, sections, type Mode, type Policy } from '../../src/mcp/permissions';
 
 const modes: {id:Mode;label:string}[]=[{id:'off',label:'Não'},{id:'read',label:'Ler'},{id:'write',label:'Editar'},{id:'full',label:'Total'}];
 export function McpSettings(){
-  const state=React.useSyncExternalStore(subscribeGateway,getGatewayState,getGatewayState);
+  const state=React.useSyncExternalStore(subscribeEmbedded,getEmbeddedState,getEmbeddedState);
   const [draft,setDraft]=React.useState<{id?:string;name:string;policy:Policy}|null>(null);
   const [busy,setBusy]=React.useState(false);
   const [notice,setNotice]=React.useState('');
@@ -18,28 +18,29 @@ export function McpSettings(){
   const edit=(i?:Integration)=>setDraft(i?{id:i.id,name:i.name,policy:{...i.policy}}:{name:'',policy:defaultPolicy()});
   const toggle=(value:boolean)=>{
     if(!value){setDraft(null);setConfirm(null);}
-    void perform(value?enableGateway:disableGateway);
+    void perform(value?enableEmbedded:disableEmbedded);
   };
   return <View style={styles.container}>
     <View style={styles.row}>
-      <View style={styles.flex}><Text style={styles.title}>Integração MCP</Text><Text style={styles.description}>Controle o Openfy com sua IA.</Text></View>
-      <Switch accessibilityLabel="Habilitar MCP" value={state.enabled} disabled={busy||(!state.enabled&&!gatewayConfigured())} onValueChange={toggle}/>
+      <View style={styles.flex}><Text style={styles.title}>Integração MCP</Text><Text style={styles.description}>Servidor no aparelho · túnel público Tunnelmole.</Text></View>
+      <Switch accessibilityLabel="Habilitar MCP" value={state.enabled} disabled={busy} onValueChange={toggle}/>
     </View>
-    <Text accessibilityLiveRegion="polite" style={styles.description}>{notice||(!gatewayConfigured()?'Gateway ainda não publicado nesta versão.':state.message)}</Text>
+    <Text accessibilityLiveRegion="polite" style={styles.description}>{notice||state.message}</Text>
+    {!state.enabled&&<Text style={styles.description}>Ao habilitar, o Openfy abre um túnel via serviço externo Tunnelmole, que encaminha as requisições HTTPS ao aplicativo. O serviço pode processar o tráfego e o endereço pode identificar seu IP público. Apenas integrações autorizadas podem acessar seus dados.</Text>}
     {state.enabled&&<>
       <Text style={styles.description}>O link identifica a integração. Para conectar, confirme no Openfy o código mostrado pela IA. Abra o aplicativo para receber comandos.</Text>
       {state.approvals.map(a=><View style={styles.panel} key={a.id}>
         <Text style={styles.title}>Autorizar {a.name}?</Text>
         <Text style={styles.description}>{a.client} · Confira se o código corresponde ao exibido na conexão.</Text>
         <Text style={styles.code}>{a.code}</Text>
-        <View style={styles.row}><Pressable disabled={busy} accessibilityRole="button" style={styles.button} onPress={()=>void perform(()=>decideApproval(a,false))}><Text style={styles.buttonText}>Negar</Text></Pressable><Pressable disabled={busy} accessibilityRole="button" style={styles.button} onPress={()=>{if(confirm===a.id){setConfirm(null);void perform(()=>decideApproval(a,true));}else setConfirm(a.id);}}><Text style={styles.buttonText}>{confirm===a.id?'Confirmar código':'Autorizar'}</Text></Pressable></View>
+        <View style={styles.row}><Pressable disabled={busy} accessibilityRole="button" style={styles.button} onPress={()=>void perform(()=>decideEmbeddedApproval(a,false))}><Text style={styles.buttonText}>Negar</Text></Pressable><Pressable disabled={busy} accessibilityRole="button" style={styles.button} onPress={()=>{if(confirm===a.id){setConfirm(null);void perform(()=>decideEmbeddedApproval(a,true));}else setConfirm(a.id);}}><Text style={styles.buttonText}>{confirm===a.id?'Confirmar código':'Autorizar'}</Text></Pressable></View>
       </View>)}
       {state.integrations.map(i=><View style={styles.panel} key={i.id}>
         <View style={styles.row}><View style={styles.flex}><Text style={styles.title}>{i.name}</Text><Text style={styles.description}>{i.authorized?'Autorizada':'Aguardando autorização'} · {state.phase==='offline'?'Offline':'Integração'}</Text></View></View>
-        <Text selectable numberOfLines={2} style={styles.url}>{i.url}</Text>
-        <View style={styles.row}><Pressable accessibilityRole="button" style={styles.button} onPress={()=>void perform(async()=>{await Clipboard.setStringAsync(i.url);setNotice('Link copiado.');})}><Text style={styles.buttonText}>Copiar link</Text></Pressable>
+        <Text selectable numberOfLines={2} style={styles.url}>{i.url||'Aguardando endereço HTTPS verificado'}</Text>
+        <View style={styles.row}><Pressable disabled={!i.url} accessibilityRole="button" style={[styles.button,!i.url&&styles.disabled]} onPress={()=>void perform(async()=>{if(!i.url)return;await Clipboard.setStringAsync(i.url);setNotice('Link copiado.');})}><Text style={styles.buttonText}>Copiar link</Text></Pressable>
           <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>edit(i)}><Text style={styles.buttonText}>Permissões</Text></Pressable>
-          <Pressable accessibilityRole="button" disabled={busy} onPress={()=>{if(confirm===i.id){setConfirm(null);void perform(()=>revokeIntegration(i.id));}else setConfirm(i.id);}}><Text style={styles.danger}>{confirm===i.id?'Confirmar revogação':'Revogar'}</Text></Pressable>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={()=>{if(confirm===i.id){setConfirm(null);void perform(()=>revokeEmbeddedIntegration(i.id));}else setConfirm(i.id);}}><Text style={styles.danger}>{confirm===i.id?'Confirmar revogação':'Revogar'}</Text></Pressable>
           {confirm===i.id&&<Pressable accessibilityRole="button" onPress={()=>setConfirm(null)}><Text style={styles.buttonText}>Cancelar</Text></Pressable>}
         </View>
       </View>)}
@@ -52,9 +53,9 @@ export function McpSettings(){
           <View style={styles.modes}>{modes.map(m=><Pressable key={m.id} accessibilityRole="radio" accessibilityLabel={s.label+': '+m.label} accessibilityState={{selected:draft.policy[s.id]===m.id}} style={[styles.mode,draft.policy[s.id]===m.id&&styles.selected]} onPress={()=>setDraft(v=>v&&({...v,policy:{...v.policy,[s.id]:m.id}}))}><Text style={styles.buttonText}>{m.label}</Text></Pressable>)}</View>
         </View>)}
         <View style={styles.row}><Pressable style={styles.button} onPress={()=>setDraft(null)}><Text style={styles.buttonText}>Cancelar</Text></Pressable>
-          <Pressable accessibilityRole="button" disabled={busy||!draft.name.trim()} style={[styles.button,(!draft.name.trim()||busy)&&styles.disabled]} onPress={()=>void perform(async()=>{await saveIntegration(draft.name,draft.policy,draft.id);setDraft(null);})}><Text style={styles.buttonText}>Salvar integração</Text></Pressable></View>
+          <Pressable accessibilityRole="button" disabled={busy||!draft.name.trim()} style={[styles.button,(!draft.name.trim()||busy)&&styles.disabled]} onPress={()=>void perform(async()=>{await saveEmbeddedIntegration(draft.name,draft.policy,draft.id);setDraft(null);})}><Text style={styles.buttonText}>Salvar integração</Text></Pressable></View>
       </View>:<Pressable accessibilityRole="button" disabled={busy||state.phase==='connecting'} style={styles.button} onPress={()=>edit()}><Text style={styles.buttonText}>+ Nova integração</Text></Pressable>}
-      <Text style={styles.description}>Cada integração tem permissões próprias. Desabilitar o MCP revoga as integrações; se estiver sem rede, a revogação remota não poderá ser confirmada. {gatewayPersistent()?'Credenciais protegidas pelo armazenamento seguro do dispositivo.':'Nesta versão, as credenciais ficam apenas em memória.'}</Text>
+      <Text style={styles.description}>Cada integração tem permissões próprias. Desabilitar encerra o túnel e revoga as autorizações. O iOS pode suspender a conexão em segundo plano. Ao reconectar, o endereço pode mudar e exigir nova autorização.</Text>
     </>}
   </View>;
 }
