@@ -2,7 +2,7 @@ module.exports = {
   expo: {
     name: 'Openfy',
     slug: 'openfy',
-    version: '1.0.3',
+    version: '1.0.4',
     runtimeVersion: {
       policy: 'appVersion',
     },
@@ -72,6 +72,7 @@ module.exports = {
       'expo-router',
       '@bacons/apple-targets',
       'expo-asset',
+      'expo-secure-store',
       [
         'expo-audio',
         {

@@ -1,0 +1,30 @@
+services:
+  gateway:
+    build:
+      context: ..
+      dockerfile: gateway/Dockerfile
+    restart: unless-stopped
+    environment:
+      OPENFY_GATEWAY_ORIGIN: https://${OPENFY_GATEWAY_DOMAIN:?Set gateway domain}
+      OPENFY_GATEWAY_TRUST_PROXY: "1"
+      OPENFY_GATEWAY_WEB_ORIGINS: ${OPENFY_GATEWAY_WEB_ORIGINS:-}
+    volumes:
+      - gateway-state:/data
+    expose:
+      - "8766"
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      OPENFY_GATEWAY_DOMAIN: ${OPENFY_GATEWAY_DOMAIN:?Set gateway domain}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+volumes:
+  gateway-state:
+  caddy-data:
+  caddy-config:

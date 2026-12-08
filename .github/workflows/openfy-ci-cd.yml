@@ -32,11 +32,28 @@ env:
   EXPO_NO_TELEMETRY: "1"
   EXPO_PUBLIC_LOCAL_AUDIO_ONLY: "true"
   EXPO_PUBLIC_ENABLE_FEED: "false"
+  EXPO_PUBLIC_OPENFY_MCP_GATEWAY: ${{ vars.EXPO_PUBLIC_OPENFY_MCP_GATEWAY }}
   EXPO_PUBLIC_SPOTIFY_CLIENT_ID: ${{ vars.EXPO_PUBLIC_SPOTIFY_CLIENT_ID }}
   IOS_APPLE_TEAM_ID: ${{ vars.IOS_APPLE_TEAM_ID }}
   YOUTUBE_DL_SKIP_DOWNLOAD: "true"
 
 jobs:
+  testar-mcp-gateway:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: gateway/package-lock.json
+      - run: npm ci --prefix gateway --ignore-scripts
+      - run: npm test --prefix gateway
+      - run: npm audit --prefix gateway --omit=dev --audit-level=high
+
   validar:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -155,6 +172,7 @@ jobs:
     needs:
       - validar
       - testar
+      - testar-mcp-gateway
       - preparar-ota
     if: github.event_name == 'push' || inputs.publish_ota
     runs-on: ubuntu-latest

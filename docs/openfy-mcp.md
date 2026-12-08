@@ -1,5 +1,7 @@
 # Openfy MCP
 
+> Referência da primeira versão (bridge local). A interface atual usa o [gateway automático com OAuth e WebSocket](openfy-mcp-gateway.md). Os comandos de domínio continuam compartilhados.
+
 ## Arquitetura e escopo
 
 O servidor MCP roda no computador/servidor e o Openfy mantém a autoridade sobre a biblioteca, downloads, áudio e preferências. Não existe cópia paralela da biblioteca. A tela **Configurações → IA / MCP** inicia uma sessão voluntária e autenticada; a aplicação consulta o bridge por long polling e executa uma ferramenta por vez. Os serviços existentes, o command bus e as stores são reutilizados. A preparação de reprodução de mixes é compartilhada pela tela e pelo MCP.

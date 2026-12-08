@@ -10,7 +10,10 @@ const commands = (job) => steps(job).map((step) => step.run || '').join('\n');
 
 test('prepares OTA alongside checks without publishing before validation and tests succeed', () => {
   assert.equal(workflow.jobs['preparar-ota'].needs, undefined);
-  assert.deepEqual(new Set(workflow.jobs['publicar-ota'].needs), new Set(['validar', 'testar', 'preparar-ota']));
+  assert.deepEqual(new Set(workflow.jobs['publicar-ota'].needs), new Set(['validar', 'testar', 'testar-mcp-gateway', 'preparar-ota']));
+  assert.match(commands('testar-mcp-gateway'), /npm ci --prefix gateway/);
+  assert.match(commands('testar-mcp-gateway'), /npm test --prefix gateway/);
+  assert.match(commands('testar-mcp-gateway'), /npm audit --prefix gateway/);
   assert.equal(workflow.jobs['preparar-ota'].permissions.contents, 'read');
   assert.equal(workflow.jobs['publicar-ota'].permissions.contents, 'write');
   assert.doesNotMatch(commands('preparar-ota'), /gh release|cloudflared/);

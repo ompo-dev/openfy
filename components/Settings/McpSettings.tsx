@@ -1,33 +1,71 @@
 import * as React from 'react';
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { connectMcp, disconnectMcp, getMcpState, subscribeMcp } from '../../src/mcp/device';
+import * as Clipboard from 'expo-clipboard';
+import { enableGateway, disableGateway, getGatewayState, subscribeGateway, saveIntegration, revokeIntegration, decideApproval, gatewayConfigured, gatewayPersistent, type Integration } from '../../src/mcp/gatewayDevice';
+import { defaultPolicy, sections, type Mode, type Policy } from '../../src/mcp/permissions';
 
+const modes: {id:Mode;label:string}[]=[{id:'off',label:'Não'},{id:'read',label:'Ler'},{id:'write',label:'Editar'},{id:'full',label:'Total'}];
 export function McpSettings(){
-  const state=React.useSyncExternalStore(subscribeMcp,getMcpState,getMcpState);
-  const [endpoint,setEndpoint]=React.useState('');
-  const [token,setToken]=React.useState('');
-  const [write,setWrite]=React.useState(true);
-  const [destructive,setDestructive]=React.useState(false);
-  const [error,setError]=React.useState('');
-  const active=['connecting','connected','executing'].includes(state.phase);
-  const connect=async()=>{
-    setError('');
-    try{await connectMcp({endpoint,token,write,destructive});setToken('');}
-    catch(e){setError(e instanceof Error?e.message:'Falha ao conectar');}
+  const state=React.useSyncExternalStore(subscribeGateway,getGatewayState,getGatewayState);
+  const [draft,setDraft]=React.useState<{id?:string;name:string;policy:Policy}|null>(null);
+  const [busy,setBusy]=React.useState(false);
+  const [notice,setNotice]=React.useState('');
+  const [confirm,setConfirm]=React.useState<string|null>(null);
+  const perform=async(action:()=>Promise<unknown>)=>{
+    setBusy(true);setNotice('');
+    try{await action();}catch(e){setNotice(e instanceof Error?e.message:'Não foi possível concluir.');}finally{setBusy(false);}
+  };
+  const edit=(i?:Integration)=>setDraft(i?{id:i.id,name:i.name,policy:{...i.policy}}:{name:'',policy:defaultPolicy()});
+  const toggle=(value:boolean)=>{
+    if(!value){setDraft(null);setConfirm(null);}
+    void perform(value?enableGateway:disableGateway);
   };
   return <View style={styles.container}>
-    <Text style={styles.description}>Conecte uma IA ao Openfy. Os comandos usam sua biblioteca e seus controles reais. A sessão termina ao desconectar ou enviar o app para segundo plano.</Text>
-    <TextInput accessibilityLabel="Endereço MCP" placeholder="https://seu-servidor:8766" placeholderTextColor="#8E8E93" autoCapitalize="none" autoCorrect={false} keyboardType="url" editable={!active} value={endpoint} onChangeText={setEndpoint} style={styles.input}/>
-    <TextInput accessibilityLabel="Token MCP" placeholder="Token de pareamento" placeholderTextColor="#8E8E93" secureTextEntry autoCapitalize="none" autoCorrect={false} editable={!active} value={token} onChangeText={setToken} style={styles.input}/>
-    <View style={styles.row}><Text style={styles.text}>Permitir alterações</Text><Switch accessibilityLabel="Permitir alterações MCP" disabled={active} value={write} onValueChange={v=>{setWrite(v);if(!v)setDestructive(false);}}/></View>
-    <View style={styles.row}><Text style={styles.text}>Permitir exclusões</Text><Switch accessibilityLabel="Permitir exclusões MCP" disabled={active||!write} value={destructive} onValueChange={setDestructive}/></View>
-    <Text accessibilityLiveRegion="polite" style={styles.description}>{error||state.message}{active?' · '+state.commands+' comandos':''}</Text>
-    <Pressable accessibilityRole="button" onPress={active?disconnectMcp:()=>void connect()} style={styles.button}><Text style={styles.buttonText}>{active?'Desconectar IA':'Conectar IA'}</Text></Pressable>
+    <View style={styles.row}>
+      <View style={styles.flex}><Text style={styles.title}>Integração MCP</Text><Text style={styles.description}>Controle o Openfy com sua IA.</Text></View>
+      <Switch accessibilityLabel="Habilitar MCP" value={state.enabled} disabled={busy||(!state.enabled&&!gatewayConfigured())} onValueChange={toggle}/>
+    </View>
+    <Text accessibilityLiveRegion="polite" style={styles.description}>{notice||(!gatewayConfigured()?'Gateway ainda não publicado nesta versão.':state.message)}</Text>
+    {state.enabled&&<>
+      <Text style={styles.description}>O link identifica a integração. Para conectar, confirme no Openfy o código mostrado pela IA. Abra o aplicativo para receber comandos.</Text>
+      {state.approvals.map(a=><View style={styles.panel} key={a.id}>
+        <Text style={styles.title}>Autorizar {a.name}?</Text>
+        <Text style={styles.description}>{a.client} · Confira se o código corresponde ao exibido na conexão.</Text>
+        <Text style={styles.code}>{a.code}</Text>
+        <View style={styles.row}><Pressable disabled={busy} accessibilityRole="button" style={styles.button} onPress={()=>void perform(()=>decideApproval(a,false))}><Text style={styles.buttonText}>Negar</Text></Pressable><Pressable disabled={busy} accessibilityRole="button" style={styles.button} onPress={()=>{if(confirm===a.id){setConfirm(null);void perform(()=>decideApproval(a,true));}else setConfirm(a.id);}}><Text style={styles.buttonText}>{confirm===a.id?'Confirmar código':'Autorizar'}</Text></Pressable></View>
+      </View>)}
+      {state.integrations.map(i=><View style={styles.panel} key={i.id}>
+        <View style={styles.row}><View style={styles.flex}><Text style={styles.title}>{i.name}</Text><Text style={styles.description}>{i.authorized?'Autorizada':'Aguardando autorização'} · {state.phase==='offline'?'Offline':'Integração'}</Text></View></View>
+        <Text selectable numberOfLines={2} style={styles.url}>{i.url}</Text>
+        <View style={styles.row}><Pressable accessibilityRole="button" style={styles.button} onPress={()=>void perform(async()=>{await Clipboard.setStringAsync(i.url);setNotice('Link copiado.');})}><Text style={styles.buttonText}>Copiar link</Text></Pressable>
+          <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>edit(i)}><Text style={styles.buttonText}>Permissões</Text></Pressable>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={()=>{if(confirm===i.id){setConfirm(null);void perform(()=>revokeIntegration(i.id));}else setConfirm(i.id);}}><Text style={styles.danger}>{confirm===i.id?'Confirmar revogação':'Revogar'}</Text></Pressable>
+          {confirm===i.id&&<Pressable accessibilityRole="button" onPress={()=>setConfirm(null)}><Text style={styles.buttonText}>Cancelar</Text></Pressable>}
+        </View>
+      </View>)}
+      {draft?<View style={styles.panel}>
+        <Text style={styles.title}>{draft.id?'Editar integração':'Nova integração'}</Text>
+        <TextInput accessibilityLabel="Nome da integração" placeholder="Ex.: Minha IA" placeholderTextColor="#999" value={draft.name} maxLength={64} onChangeText={name=>setDraft(v=>v&&({...v,name}))} style={styles.input}/>
+        <Text style={styles.description}>Não: desativado · Ler: consulta · Editar: alterações · Total: inclui exclusões confirmadas.</Text>
+        {sections.map(s=><View key={s.id} style={styles.permission}>
+          <Text style={styles.text}>{s.label}</Text>
+          <View style={styles.modes}>{modes.map(m=><Pressable key={m.id} accessibilityRole="radio" accessibilityLabel={s.label+': '+m.label} accessibilityState={{selected:draft.policy[s.id]===m.id}} style={[styles.mode,draft.policy[s.id]===m.id&&styles.selected]} onPress={()=>setDraft(v=>v&&({...v,policy:{...v.policy,[s.id]:m.id}}))}><Text style={styles.buttonText}>{m.label}</Text></Pressable>)}</View>
+        </View>)}
+        <View style={styles.row}><Pressable style={styles.button} onPress={()=>setDraft(null)}><Text style={styles.buttonText}>Cancelar</Text></Pressable>
+          <Pressable accessibilityRole="button" disabled={busy||!draft.name.trim()} style={[styles.button,(!draft.name.trim()||busy)&&styles.disabled]} onPress={()=>void perform(async()=>{await saveIntegration(draft.name,draft.policy,draft.id);setDraft(null);})}><Text style={styles.buttonText}>Salvar integração</Text></Pressable></View>
+      </View>:<Pressable accessibilityRole="button" disabled={busy||state.phase==='connecting'} style={styles.button} onPress={()=>edit()}><Text style={styles.buttonText}>+ Nova integração</Text></Pressable>}
+      <Text style={styles.description}>Cada integração tem permissões próprias. Desabilitar o MCP revoga as integrações; se estiver sem rede, a revogação remota não poderá ser confirmada. {gatewayPersistent()?'Credenciais protegidas pelo armazenamento seguro do dispositivo.':'Nesta versão, as credenciais ficam apenas em memória.'}</Text>
+    </>}
   </View>;
 }
 const styles=StyleSheet.create({
   container:{padding:12,gap:12},description:{color:'#A0A0A0',fontSize:13,lineHeight:18},
-  input:{backgroundColor:'#282828',color:'#FFF',padding:12,borderRadius:8,fontSize:15},
-  row:{flexDirection:'row',alignItems:'center',justifyContent:'space-between'},text:{color:'#FFF',fontSize:15},
-  button:{backgroundColor:'#303030',borderRadius:10,padding:12,alignItems:'center'},buttonText:{color:'#FFF',fontWeight:'600'}
+  title:{color:'#FFF',fontSize:16,fontWeight:'600'},text:{color:'#FFF',fontSize:14},url:{color:'#DDD',fontSize:13},
+  row:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'},flex:{flex:1},
+  panel:{backgroundColor:'#202020',padding:12,borderRadius:12,gap:10},
+  input:{backgroundColor:'#303030',color:'#FFF',padding:12,borderRadius:8,fontSize:15},
+  button:{backgroundColor:'#303030',borderRadius:8,paddingHorizontal:10,paddingVertical:10,alignItems:'center'},buttonText:{color:'#FFF',fontWeight:'600',fontSize:13},
+  danger:{color:'#FF7777',fontSize:13,fontWeight:'600'},code:{color:'#FFF',fontSize:24,fontWeight:'700',letterSpacing:2},
+  permission:{gap:6,paddingVertical:5},modes:{flexDirection:'row',gap:4},mode:{flex:1,backgroundColor:'#303030',paddingVertical:8,borderRadius:6,alignItems:'center'},
+  selected:{backgroundColor:'#356346'},disabled:{opacity:.5},
 });

@@ -40,7 +40,7 @@ Os scripts `npm run android` e `npm run ios` compilam código nativo e exigem SD
 
 O Openfy oferece 59 ferramentas MCP para pesquisar, organizar e reproduzir músicas, gerenciar downloads e playlists, editar mixes e controlar preferências do aplicativo. A conexão é autorizada em **Configurações → IA / MCP**.
 
-Consulte [Openfy MCP](docs/openfy-mcp.md) para configuração STDIO/HTTP, pareamento, permissões e testes de integração.
+Habilite o MCP, crie integrações com permissões independentes e copie o link HTTPS. O cliente de IA solicita autorização por OAuth e o usuário confirma o código no aplicativo. Consulte [Gateway MCP](docs/openfy-mcp-gateway.md) para implantação, configuração e validação. A documentação do [bridge legado](docs/openfy-mcp.md) permanece como referência técnica.
 
 ## Como funciona
 

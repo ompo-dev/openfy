@@ -2,20 +2,19 @@
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
-import { createBridge } from './openfy-mcp.mjs';
+import { createGateway } from '../gateway/server.mjs';
 const app=new URL(process.argv[2]||'http://localhost:8091/library/settings');
 if(app.protocol!=='http:'||!['localhost','127.0.0.1'].includes(app.hostname))throw Error('Use a loopback Openfy web server.');
 const binary=process.env.OPENFY_BROWSER||path.join(process.env['ProgramFiles(x86)']||'','Microsoft/Edge/Application/msedge.exe');
 if(!existsSync(binary))throw Error('Set OPENFY_BROWSER to a Chromium executable.');
-const clientToken=randomBytes(32).toString('hex');
-const bridge=createBridge({mcpToken:clientToken,allowedOrigin:app.origin,pollMs:1000,commandTimeoutMs:20000});
-await new Promise(resolve=>bridge.server.listen(0,'127.0.0.1',resolve));
-const endpoint='http://127.0.0.1:'+bridge.server.address().port;
+const endpoint='http://127.0.0.1:8766';
+const bridge=createGateway({origin:endpoint,allowLocal:true,webOrigins:[app.origin],timeoutMs:20000});
+await new Promise((resolve,reject)=>{bridge.server.once('error',reject);bridge.server.listen(8766,'127.0.0.1',resolve);});
 const dir=await mkdtemp(path.join(os.tmpdir(),'openfy-mcp-web-'));
 const browser=spawn(binary,['--headless=new','--remote-debugging-port=0','--user-data-dir='+dir,'--no-first-run','--disable-background-networking','--disable-extensions','--window-size=430,932','about:blank'],{stdio:'ignore'});
 let socket;
@@ -61,7 +60,7 @@ try{
     }
   }catch{}`});
   await send('Page.navigate',{url:app.href});
-  await eventually(async()=>{try{return await evaluate("!!document.querySelector('input[aria-label=\\\"Endereço MCP\\\"]')");}catch{return false;}},'Openfy MCP settings',900);
+  await eventually(async()=>{try{return await evaluate("!!document.querySelector('[aria-label=\\\"Habilitar MCP\\\"]')");}catch{return false;}},'Openfy MCP settings',900);
   const fill=async(label,value)=>evaluate(`(()=>{
     const el=[...document.querySelectorAll('input')].find(x=>x.getAttribute('aria-label')===${JSON.stringify(label)});
     if(!el)throw Error('Input not found');
@@ -70,18 +69,41 @@ try{
     el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));return true;
   })()`);
   const click=async(label)=>evaluate(`(()=>{
-    const el=[...document.querySelectorAll('button,[role=button],[role=switch],input')].find(x=>x.getAttribute('aria-label')===${JSON.stringify(label)}||x.innerText?.trim()===${JSON.stringify(label)});
+    const el=[...document.querySelectorAll('button,[role=button],[role=switch],[role=radio],input')].find(x=>x.getAttribute('aria-label')===${JSON.stringify(label)}||x.innerText?.trim()===${JSON.stringify(label)});
     if(!el)throw Error('Control not found: '+${JSON.stringify(label)});
     el.scrollIntoView({block:'center'});el.click();return true;
   })()`);
-  await fill('Endereço MCP',endpoint);
-  await fill('Token MCP',bridge.token);
-  await click('Conectar IA');
-  await eventually(()=>bridge.status().connected,'actual app paired',100);
+  const hasText=label=>evaluate('document.body.innerText.includes('+JSON.stringify(label)+')');
+  await click('Habilitar MCP');
+  await eventually(()=>hasText('Disponível para sua IA'),'actual app paired',100);
+  const url=await evaluate('document.body.innerText.match(/http:\\/\\/127\\.0\\.0\\.1:8766\\/mcp\\/[a-f0-9-]+/)?.[0]');
+  assert.ok(url);
+  await click('Permissões');
+  for(const label of ['Playlists: Editar','Mixes: Editar','Preferências: Editar'])await click(label);
+  await click('Salvar integração');
+  await eventually(()=>hasText('+ Nova integração'),'saved permissions');
+  const verifier=randomBytes(32).toString('base64url');
+  const challenge=createHash('sha256').update(verifier).digest('base64url');
+  const redirect_uri='https://client.example/callback';
+  const registration=await fetch(endpoint+'/register',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({client_name:'Web test AI',redirect_uris:[redirect_uri],token_endpoint_auth_method:'none'})});
+  assert.equal(registration.status,201);
+  const {client_id}=await registration.json();
+  const auth=await fetch(endpoint+'/authorize?'+new URLSearchParams({client_id,redirect_uri,response_type:'code',code_challenge:challenge,code_challenge_method:'S256',resource:url,state:'test',scope:'openfy'}));
+  assert.equal(auth.status,200);
+  const page=await auth.text(),approvalId=page.match(/name="id" value="([^"]+)"/)[1],ticket=page.match(/name="ticket" value="([^"]+)"/)[1],approvalCode=page.match(/<code>([^<]+)<\/code>/)[1];
+  await eventually(()=>hasText(approvalCode),'approval code shown in actual app');
+  await click('Autorizar');await click('Confirmar código');
+  await eventually(async()=>!await hasText(approvalCode),'approval saved');
+  const approved=await fetch(endpoint+'/authorize/continue',{method:'POST',body:new URLSearchParams({id:approvalId,ticket}),redirect:'manual'});
+  assert.equal(approved.status,303);
+  const code=new URL(approved.headers.get('location')).searchParams.get('code');
+  const tokenResponse=await fetch(endpoint+'/token',{method:'POST',body:new URLSearchParams({grant_type:'authorization_code',client_id,redirect_uri,code,code_verifier:verifier,resource:url})});
+  assert.equal(tokenResponse.status,200);
+  const {access_token:clientToken}=await tokenResponse.json();
   console.log('WEB_PAIRING_OK');
   let rpcId=0,sid;
   const rpc=async(method,params={},notification=false)=>{
-    const response=await fetch(endpoint+'/mcp',{method:'POST',headers:{authorization:'Bearer '+clientToken,'content-type':'application/json',accept:'application/json, text/event-stream',...(sid?{'mcp-session-id':sid,'mcp-protocol-version':'2025-11-25'}:{})},body:JSON.stringify({jsonrpc:'2.0',...(notification?{}:{id:++rpcId}),method,params})});
+    const response=await fetch(url,{method:'POST',headers:{authorization:'Bearer '+clientToken,'content-type':'application/json',accept:'application/json, text/event-stream',...(sid?{'mcp-session-id':sid}:{}),'mcp-protocol-version':'2025-11-25'},body:JSON.stringify({jsonrpc:'2.0',...(notification?{}:{id:++rpcId}),method,params})});
     if(method==='initialize')sid=response.headers.get('mcp-session-id');
     if(notification){assert.equal(response.status,202);return;}
     const value=await response.json();assert.equal(response.status,200);if(value.error)throw Error(value.error.message);return value.result;
@@ -116,14 +138,11 @@ try{
   assert.equal(stored.settings.playbackSpeed,1.25);
   const denied=await rpc('tools/call',{name:'playlist_delete',arguments:{id:p.id,confirm:true}});
   assert.equal(denied.isError,true);
-  assert.match(denied.content[0].text,/não autorizadas/);
-  await click('Desconectar IA');
-  await eventually(()=>!bridge.status().connected,'disconnect');
-  assert.equal((await rpc('tools/call',{name:'library_list',arguments:{}})).isError,true);
-  await fill('Token MCP',bridge.token);
-  await click('Permitir exclusões MCP');
-  await click('Conectar IA');
-  await eventually(()=>bridge.status().connected,'reconnect');
+  assert.match(denied.content[0].text,/not permitted/);
+  await click('Permissões');
+  for(const label of ['Biblioteca: Total','Playlists: Total','Mixes: Total'])await click(label);
+  await click('Salvar integração');
+  await eventually(()=>hasText('+ Nova integração'),'updated permissions');
   await tool('playlist_remove',{id:p.id,trackIds:['mcp-a'],confirm:true});
   await tool('playlist_delete',{id:p.id,confirm:true});
   await tool('mix_delete',{id:m.id,confirm:true});
@@ -132,8 +151,11 @@ try{
   const after=await evaluate(`({playlists:JSON.parse(localStorage.getItem('openfy_local_playlists')||'[]'),mixes:JSON.parse(localStorage.getItem('openfy_mix_projects_v1')||'[]')})`);
   assert.ok(!after.playlists.some(x=>x.id===p.id));
   assert.ok(!after.mixes.some(x=>x.id===m.id));
-  await click('Desconectar IA');
-  await eventually(()=>!bridge.status().connected,'final disconnect');
+  await click('Revogar');await click('Confirmar revogação');
+  await eventually(async()=>!await hasText(url),'revoked link removed');
+  assert.equal((await fetch(url,{method:'POST',headers:{authorization:'Bearer '+clientToken}})).status,404);
+  await click('Habilitar MCP');
+  await eventually(()=>hasText('Desativado'),'final disconnect');
   assert.deepEqual(errors,[]);
   console.log('MCP_WEB_E2E '+JSON.stringify({tools:tools.length,libraryTracks:3,playlistTracks:3,mixClips:3,playbackSpeed:1.25,undoRedo:true,portableImports:true,destructiveDenied:true,destructiveAuthorized:true,remainingLibraryTracks:2,disconnected:true,jsErrors:errors.length}));
 }finally{

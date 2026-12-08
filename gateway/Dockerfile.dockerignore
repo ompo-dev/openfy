@@ -1,0 +1,13 @@
+**
+!gateway/
+gateway/**
+!gateway/package.json
+!gateway/package-lock.json
+!gateway/server.mjs
+!src/
+src/**
+!src/mcp/
+src/mcp/**
+!src/mcp/schema.js
+!src/mcp/tools.json
+!src/mcp/permissions.js
