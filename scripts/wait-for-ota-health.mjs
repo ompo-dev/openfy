@@ -3,6 +3,16 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
+// Quick Tunnel provisioning can reject bursts with HTTP 429. Do not retry
+// immediately; preserve a bounded publication budget and respect cooldowns.
+export function tunnelRetryDelaySeconds(log, attempt) {
+  if (!Number.isInteger(attempt) || attempt < 1 || attempt > 3) {
+    throw new Error('Invalid OTA tunnel retry attempt.');
+  }
+  const limited = /\b429\b|rate[ -]?limit|too many requests/i.test(log);
+  return (limited ? 60 : 10) * 2 ** (attempt - 1);
+}
+
 export async function waitForOtaHealth({
   url,
   tunnelLog,

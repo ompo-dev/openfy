@@ -58,3 +58,17 @@ test('preserves the validated temporary endpoint, shutdown and the full ten-minu
   assert.match(publish, /GITHUB_STEP_SUMMARY/);
   assert.equal(workflow.concurrency['cancel-in-progress'], true);
 });
+
+test('bounds provisioning retries, observes provider cooldown and preserves time for a full OTA window', () => {
+  const publish = commands('publicar-ota');
+  assert.match(publish, /for attempt in \$\(seq 1 4\)/);
+  assert.match(publish, /if \[ "\$attempt" -lt 4 \]; then/);
+  assert.match(publish, /tunnelRetryDelaySeconds/);
+  assert.match(publish, /sleep "\$RETRY_DELAY"/);
+  assert.doesNotMatch(publish, /sleep 2\b/);
+  assert.match(publish, /No update pointer was published/);
+  assert.ok(publish.indexOf('if [ -z "$PUBLIC_TUNNEL_URL" ]') < publish.indexOf('--active true'));
+  // Four readiness budgets, three rate-limit delays, ten-minute window,
+  // and five minutes of overhead must fit within the job timeout.
+  assert.ok(workflow.jobs['publicar-ota']['timeout-minutes'] * 60 > 4 * 90 + 60 + 120 + 240 + 600 + 300);
+});

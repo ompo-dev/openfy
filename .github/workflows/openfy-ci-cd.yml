@@ -155,7 +155,7 @@ jobs:
       - preparar-ota
     if: github.event_name == 'push' || inputs.publish_ota
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     permissions:
       contents: write
     steps:
@@ -240,8 +240,8 @@ jobs:
           OTA_CREATED_AT="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).createdAt)' "$HEALTH_JSON")"
 
           PUBLIC_TUNNEL_URL=""
-          for attempt in $(seq 1 3); do
-            echo "Starting OTA tunnel, attempt $attempt/3 (HTTP/2 over IPv4)."
+          for attempt in $(seq 1 4); do
+            echo "Starting OTA tunnel, attempt $attempt/4 (HTTP/2 over IPv4)."
             TUNNEL_LOG="$OTA_DIR/cloudflared-$attempt.log"
             "$OTA_DIR/cloudflared" tunnel --no-autoupdate --protocol http2 --edge-ip-version 4 \
               --url http://127.0.0.1:8787 > "$TUNNEL_LOG" 2>&1 &
@@ -257,10 +257,16 @@ jobs:
             kill "$TUNNEL_PID" 2>/dev/null || true
             wait "$TUNNEL_PID" 2>/dev/null || true
             TUNNEL_PID=""
-            sleep 2
+            if [ "$attempt" -lt 4 ]; then
+              RETRY_DELAY="$(node --input-type=module -e 'import { readFileSync } from "node:fs"; import { tunnelRetryDelaySeconds } from "./scripts/wait-for-ota-health.mjs"; process.stdout.write(String(tunnelRetryDelaySeconds(readFileSync(process.argv[1], "utf8"), Number(process.argv[2]))));' "$TUNNEL_LOG" "$attempt")"
+              echo "Tunnel unavailable; respecting provider cooldown for ${RETRY_DELAY}s before retry."
+              sleep "$RETRY_DELAY"
+            fi
           done
           if [ -z "$PUBLIC_TUNNEL_URL" ]; then
-            echo "OTA tunnel did not serve this update after three attempts."
+            echo "::error::OTA tunnel unavailable after four bounded attempts. Cloudflare Quick Tunnel provisioning may be rate-limited. No update pointer was published."
+            echo "### OTA nao publicada" >> "$GITHUB_STEP_SUMMARY"
+            echo "O bundle foi validado, mas o provedor de tunel nao disponibilizou o endpoint apos as tentativas com espera progressiva. Nenhum ponteiro ativo foi publicado." >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
 

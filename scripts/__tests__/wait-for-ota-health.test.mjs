@@ -4,10 +4,19 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { waitForOtaHealth } from '../wait-for-ota-health.mjs';
+import { tunnelRetryDelaySeconds, waitForOtaHealth } from '../wait-for-ota-health.mjs';
 
 const health = { ok: true, runtimeVersion: '1.0.2', updateId: 'expected-id', createdAt: '2026-10-05T12:00:00.000Z' };
 const options = { runtimeVersion: health.runtimeVersion, expectedUpdateId: health.updateId, timeoutMs: 1000, intervalMs: 5 };
+
+test('backs off on Cloudflare provisioning 429 instead of repeating requests in seconds', () => {
+  const log = 'quick tunnel provisioning failed with status 429';
+  assert.deepEqual([1, 2, 3].map(attempt => tunnelRetryDelaySeconds(log, attempt)), [60, 120, 240]);
+  assert.equal(tunnelRetryDelaySeconds('Too Many Requests', 1), 60);
+  assert.equal(tunnelRetryDelaySeconds('rate limit exceeded', 2), 120);
+  assert.deepEqual([1, 2, 3].map(attempt => tunnelRetryDelaySeconds('connection refused', attempt)), [10, 20, 40]);
+  assert.throws(() => tunnelRetryDelaySeconds(log, 4), /Invalid OTA tunnel retry attempt/);
+});
 
 test('waits for HTTP readiness and verifies the expected update before publishing', async () => {
   let attempts = 0;
