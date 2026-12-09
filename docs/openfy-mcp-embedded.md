@@ -10,10 +10,17 @@ O túnel exige HTTPS, o cliente verifica o hostname do provedor e o cabeçalho d
 
 O link não é permanente. O iOS pode suspender conexões quando o app vai para segundo plano. A troca de app não revoga imediatamente a sessão; após uma desconexão, são realizadas tentativas limitadas com espera progressiva e nova verificação. A URL pode mudar, exigindo nova autorização. Fechar/desabilitar o Openfy revoga a sessão em memória. Um provedor gratuito pode limitar, recusar ou interromper túneis.
 
+### Recuperação de endereço público (09/12/2026)
+
+Um WebSocket aparentemente aberto não garante que o endereço ainda esteja registrado no provedor. O Openfy verifica o endpoint público ao retornar ao primeiro plano, a cada 30 segundos em atividade e antes de copiar o link. A verificação usa um desafio novo e o nonce da sessão para evitar aceitar uma resposta antiga. Se falhar, o link é ocultado, a conexão inválida é encerrada e as tentativas de reconexão são retomadas. Há também um botão de reconexão manual. Requisições HTTP com métodos não suportados recebem 405 sem derrubar o túnel. O estado visual da conexão não é substituído pela mensagem de sucesso de cópia.
+
+Um novo hostname precisa ser atualizado nos clientes que armazenam a URL anterior. Não há garantia de endereço permanente ou execução contínua em segundo plano no iOS.
+
 ## Testar
 
 - `node --test scripts/__tests__/embedded-mcp.test.mjs`: HTTP local real via TCP Node, schemas, OAuth, revogação, concorrência e transporte simulado.
 - `node scripts/test-embedded-tunnel-live.mjs`: teste explícito do provedor, somente dados sintéticos e health check; o túnel é fechado ao terminar.
+- `node scripts/test-embedded-mcp-public.mjs`: com o SDK de referência instalado em `gateway/node_modules`, testa HTTPS público, descoberta OAuth, autorização PKCE, handshake MCP, listagem de ferramentas, comando sintético, revalidação e revogação. Não requer um gateway em execução.
 - `node scripts/test-mcp-web.mjs`: browser isolado com biblioteca fictícia; inicia o túnel no Openfy e verifica o fluxo público. Não usa a biblioteca pessoal.
 - `npm run typecheck`.
 

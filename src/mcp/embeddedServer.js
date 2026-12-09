@@ -16,7 +16,8 @@ function createEmbeddedServer({execute,getIntegration,isEnabled=()=>true,healthN
   const stop=()=>{closed=true;};
   const handle=async({method,path,headers={},body},origin)=>{
     if(closed||!isEnabled())return response(503,{error:'Openfy is disabled'});
-    if(method==='GET'&&path==='/health')return response(200,{ok:true,service:'openfy',nonce:healthNonce},{'access-control-allow-origin':'*'});
+    const health=/^\/health(?:\?probe=([a-f0-9-]{36}))?$/.exec(path);
+    if(method==='GET'&&health)return response(200,{ok:true,service:'openfy',nonce:healthNonce,...(health[1]?{probe:health[1]}:{})},{'access-control-allow-origin':'*'});
     if(headers.origin&&headers.origin!==origin)return response(403,{error:'Browser origin not allowed'});
     const match=/^\/mcp\/([a-f0-9-]{36})$/.exec(path);
     const integration=match&&getIntegration(match[1]);

@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import { enableEmbedded, disableEmbedded, getEmbeddedState, subscribeEmbedded, saveEmbeddedIntegration, revokeEmbeddedIntegration, decideEmbeddedApproval, type Integration } from '../../src/mcp/embeddedDevice';
+import { enableEmbedded, disableEmbedded, getEmbeddedState, subscribeEmbedded, saveEmbeddedIntegration, revokeEmbeddedIntegration, decideEmbeddedApproval, verifiedIntegrationLink, reconnectEmbedded, type Integration } from '../../src/mcp/embeddedDevice';
 import { defaultPolicy, sections, type Mode, type Policy } from '../../src/mcp/permissions';
 
 const modes: {id:Mode;label:string}[]=[{id:'off',label:'Não'},{id:'read',label:'Ler'},{id:'write',label:'Editar'},{id:'full',label:'Total'}];
@@ -25,10 +25,12 @@ export function McpSettings(){
       <View style={styles.flex}><Text style={styles.title}>Integração MCP</Text><Text style={styles.description}>Servidor no aparelho · túnel público Tunnelmole.</Text></View>
       <Switch accessibilityLabel="Habilitar MCP" value={state.enabled} disabled={busy} onValueChange={toggle}/>
     </View>
-    <Text accessibilityLiveRegion="polite" style={styles.description}>{notice||state.message}</Text>
+    <Text accessibilityLiveRegion="polite" style={styles.description}>{state.message}</Text>
+    {!!notice&&<Text accessibilityLiveRegion="polite" style={styles.description}>{notice}</Text>}
     {!state.enabled&&<Text style={styles.description}>Ao habilitar, o Openfy abre um túnel via serviço externo Tunnelmole, que encaminha as requisições HTTPS ao aplicativo. O serviço pode processar o tráfego e o endereço pode identificar seu IP público. Apenas integrações autorizadas podem acessar seus dados.</Text>}
     {state.enabled&&<>
       <Text style={styles.description}>O link identifica a integração. Para conectar, confirme no Openfy o código mostrado pela IA. Abra o aplicativo para receber comandos.</Text>
+      {(state.phase==='error'||state.phase==='offline')&&<Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>void perform(reconnectEmbedded)}><Text style={styles.buttonText}>Reconectar túnel</Text></Pressable>}
       {state.approvals.map(a=><View style={styles.panel} key={a.id}>
         <Text style={styles.title}>Autorizar {a.name}?</Text>
         <Text style={styles.description}>{a.client} · Confira se o código corresponde ao exibido na conexão.</Text>
@@ -38,7 +40,7 @@ export function McpSettings(){
       {state.integrations.map(i=><View style={styles.panel} key={i.id}>
         <View style={styles.row}><View style={styles.flex}><Text style={styles.title}>{i.name}</Text><Text style={styles.description}>{i.authorized?'Autorizada':'Aguardando autorização'} · {state.phase==='offline'?'Offline':'Integração'}</Text></View></View>
         <Text selectable numberOfLines={2} style={styles.url}>{i.url||'Aguardando endereço HTTPS verificado'}</Text>
-        <View style={styles.row}><Pressable disabled={!i.url} accessibilityRole="button" style={[styles.button,!i.url&&styles.disabled]} onPress={()=>void perform(async()=>{if(!i.url)return;await Clipboard.setStringAsync(i.url);setNotice('Link copiado.');})}><Text style={styles.buttonText}>Copiar link</Text></Pressable>
+        <View style={styles.row}><Pressable disabled={busy||!i.url} accessibilityRole="button" style={[styles.button,!i.url&&styles.disabled]} onPress={()=>void perform(async()=>{const link=await verifiedIntegrationLink(i.id);await Clipboard.setStringAsync(link);setNotice('Link verificado e copiado.');})}><Text style={styles.buttonText}>Copiar link</Text></Pressable>
           <Pressable accessibilityRole="button" disabled={busy} style={styles.button} onPress={()=>edit(i)}><Text style={styles.buttonText}>Permissões</Text></Pressable>
           <Pressable accessibilityRole="button" disabled={busy} onPress={()=>{if(confirm===i.id){setConfirm(null);void perform(()=>revokeEmbeddedIntegration(i.id));}else setConfirm(i.id);}}><Text style={styles.danger}>{confirm===i.id?'Confirmar revogação':'Revogar'}</Text></Pressable>
           {confirm===i.id&&<Pressable accessibilityRole="button" onPress={()=>setConfirm(null)}><Text style={styles.buttonText}>Cancelar</Text></Pressable>}

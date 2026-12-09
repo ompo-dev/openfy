@@ -28,6 +28,8 @@ test('embedded MCP owns real HTTP socket, authentication and permissions',async(
     const base='http://127.0.0.1:'+s.address().port,endpoint=base+'/mcp/'+integration.id;
     const req=(method,params={},token=integration.token)=>fetch(endpoint,{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
     assert.equal((await(await fetch(base+'/health')).json()).nonce,'fixture');
+    const probe=randomUUID();
+    assert.equal((await(await fetch(base+'/health?probe='+probe)).json()).probe,probe);
     assert.equal((await req('tools/list',{},'invalid')).status,401);
     const tools=(await(await req('tools/list')).json()).result.tools;
     assert.ok(tools.some(t=>t.name==='playlist_create'));assert.ok(!tools.some(t=>t.name==='playlist_delete'));
@@ -74,10 +76,35 @@ test('tunnel forwards only validated HTTP envelopes and does not expose tools be
     await frame('first','/mcp/'+integration.id,{jsonrpc:'2.0',id:1,method:'tools/list'});assert.equal(ws.sent.at(-1).statusCode,503);
     await frame('health','/health');assert.equal(ws.sent.at(-1).statusCode,200);
     verify();await assigned;assert.equal(states.at(-1).phase,'connected');
+    await ws.onmessage({data:JSON.stringify({type:'forwardedRequest',requestId:'head',url:'/health',method:'HEAD',headers:{'x-forwarded-proto':'https'},body:''})});
+    assert.equal(ws.sent.at(-1).statusCode,405);assert.equal(ws.readyState,1);
+    await ws.onmessage({data:JSON.stringify({type:'forwardedRequest',requestId:'options',url:'/mcp/'+integration.id,method:'OPTIONS',headers:{'x-forwarded-proto':'https'},body:''})});
+    assert.equal(ws.sent.at(-1).statusCode,405);assert.equal(ws.readyState,1);
     await frame('insecure','/mcp/'+integration.id,{jsonrpc:'2.0',id:1,method:'tools/list'},'http');assert.equal(ws.sent.at(-1).statusCode,403);
     await frame('second','/mcp/'+integration.id,{jsonrpc:'2.0',id:1,method:'tools/list'});assert.equal(ws.sent.at(-1).statusCode,200);
     const data=JSON.parse(Buffer.from(ws.sent.at(-1).body,'base64').toString());assert.ok(data.result.tools.some(t=>t.name==='playlist_create'));
     await frame('second','/mcp/'+integration.id,{jsonrpc:'2.0',id:2,method:'tools/call'});assert.equal(ws.readyState,3);
+  }finally{t.close();}
+});
+test('public revalidation detects stale OPEN sockets, coalesces checks and invalidates copied links',async()=>{
+  class Socket{static last;readyState=1;constructor(){Socket.last=this;}send(){}close(){this.readyState=3;this.onclose?.();}}
+  let count=0,finish,fail;
+  const states=[];
+  const t=createTunnel({WebSocketImpl:Socket,clientId:randomUUID(),handle:async()=>({status:200,body:null,headers:{}}),onState:s=>states.push(s),verify:()=>{count++;return new Promise((resolve,reject)=>{finish=resolve;fail=reject;});}});
+  try{
+    const ws=Socket.last;ws.onopen();
+    const assigned=ws.onmessage({data:JSON.stringify({type:'hostnameAssigned',hostname:'fixture.tunnelmole.net'})});
+    finish();await assigned;
+    const a=t.recheck(),b=t.recheck();
+    assert.equal(a,b);assert.equal(states.at(-1).origin,null);
+    await Promise.resolve();assert.equal(count,2);
+    finish();assert.equal(await a,true);assert.equal(states.at(-1).origin,'https://fixture.tunnelmole.net');
+    const stale=t.recheck();await Promise.resolve();
+    assert.equal(ws.readyState,1);
+    fail(Error('HTTP 404 No matching tunnelmole domain'));
+    assert.equal(await stale,false);
+    assert.equal(states.at(-1).phase,'error');assert.equal(states.at(-1).origin,null);assert.equal(ws.readyState,3);
+    assert.equal(await t.recheck(),false);
   }finally{t.close();}
 });
 test('does not duplicate or start a second command while the first is executing',async()=>{

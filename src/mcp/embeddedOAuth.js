@@ -49,7 +49,7 @@ function createEmbeddedOAuth({random,uuid,digest,getIntegration,onChange,now=Dat
     }
     if(p==='/authorize'&&req.method==='GET'){
       const q=u.searchParams;
-      if(new Set(q.keys()).size!==[...q.keys()].length)return bad();
+      if([...q.keys()].some(key=>q.getAll(key).length!==1))return bad();
       const client=clients.get(q.get('client_id')),redirect=q.get('redirect_uri'),challenge=q.get('code_challenge'),resource=q.get('resource');
       const match=typeof resource==='string'&&resource.startsWith(origin+'/mcp/')?resource.slice((origin+'/mcp/').length):null;
       const i=match&&getIntegration(match);

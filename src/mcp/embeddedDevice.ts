@@ -32,6 +32,7 @@ type Session={
   closed:boolean;
   epoch:number;
   retry:ReturnType<typeof setTimeout>|null;
+  healthTimer:ReturnType<typeof setTimeout>|null;
   attempts:number;
   clientId:string;
 };
@@ -50,7 +51,7 @@ function add(s:Session,name:string,policy:Policy,id?:string){
   s.integrations.set(value.id,value);sync(s);
 }
 function closeSession(s:Session){
-  s.closed=true;s.epoch++;if(s.retry)clearTimeout(s.retry);s.retry=null;s.protocol.stop();s.tunnel?.close();s.subscription?.remove();
+  s.closed=true;s.epoch++;if(s.retry)clearTimeout(s.retry);s.retry=null;if(s.healthTimer)clearTimeout(s.healthTimer);s.healthTimer=null;s.protocol.stop();s.tunnel?.close();s.subscription?.remove();
   for(const socket of s.sockets)socket.destroy();
   s.sockets.clear();try{s.server?.close();}catch{}
   s.oauth.clear();s.integrations.clear();previous=s;
@@ -97,7 +98,7 @@ export async function enableEmbedded(){
   const getIntegration=(id:string)=>integrations.get(id);
   const oauth=createEmbeddedOAuth({random,uuid:Crypto.randomUUID,digest,getIntegration,onChange:()=>{if(s)sync(s);}});
   const protocol=createEmbeddedServer({execute:commands,getIntegration,healthNonce:nonce,isEnabled:()=>live(s),authorize:oauth.authorize});
-  s={integrations,protocol,oauth,server:null,sockets:new Set(),tunnel:null,subscription:null,origin:null,nonce,closed:false,epoch:0,retry:null,attempts:0,clientId:Crypto.randomUUID()};
+  s={integrations,protocol,oauth,server:null,sockets:new Set(),tunnel:null,subscription:null,origin:null,nonce,closed:false,epoch:0,retry:null,healthTimer:null,attempts:0,clientId:Crypto.randomUUID()};
   current=s;
   publish({enabled:true,phase:'connecting',message:'Iniciando servidor MCP no Openfy…',integrations:[],approvals:[],localAddress:null});
   try{
@@ -105,7 +106,12 @@ export async function enableEmbedded(){
     s.subscription=AppState.addEventListener('change',next=>{
       // Switching to the OAuth browser or AI must not revoke the link.
       // iOS may suspend JS/networking; restore availability on foreground.
-      if(next==='active'&&live(s)&&!s.tunnel&&!s.retry){s.attempts=0;startTunnel(s);}
+      if(!live(s))return;
+      if(next==='background'&&s.healthTimer){clearTimeout(s.healthTimer);s.healthTimer=null;}
+      if(next==='active'){
+        if(s.tunnel){void s.tunnel.recheck();}
+        else if(!s.retry){s.attempts=0;startTunnel(s);}
+      }
     });
     await startNative(s);
     if(!live(s))return;
@@ -115,20 +121,32 @@ export async function enableEmbedded(){
     throw e;
   }
 }
+function scheduleHealthCheck(s:Session){
+  if(s.healthTimer)clearTimeout(s.healthTimer);s.healthTimer=null;
+  if(!live(s)||AppState.currentState==='background')return;
+  s.healthTimer=setTimeout(()=>{
+    s.healthTimer=null;
+    if(live(s)&&AppState.currentState!=='background')void s.tunnel?.recheck();
+  },30000);
+}
 function startTunnel(s:Session){
   if(!live(s)||s.tunnel)return;
   const epoch=++s.epoch;
   const tunnel=createTunnel({WebSocketImpl:WebSocket,clientId:s.clientId,handle:(req,origin)=>dispatch(s,req,origin),verify:async origin=>{
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
     try{
-      const r=await fetch(origin+'/health',{redirect:'error',credentials:'omit',signal:controller.signal});
-      if(!r.ok||(await r.json()).nonce!==s.nonce)throw Error('O endpoint público não pertence a esta sessão.');
+      const probe=Crypto.randomUUID();
+      const r=await fetch(origin+'/health?probe='+probe,{redirect:'error',credentials:'omit',cache:'no-store',signal:controller.signal});
+      if(!r.ok)throw Error('Endpoint indisponível.');
+      const data=await r.json();
+      if(data.nonce!==s.nonce||data.probe!==probe)throw Error('O endpoint público não pertence a esta sessão.');
     }finally{clearTimeout(timer);}
   },onState:t=>{
     if(!live(s)||epoch!==s.epoch)return;
     s.origin=t.origin;
-    if(t.phase==='connected')s.attempts=0;
+    if(t.phase==='connected'){s.attempts=0;scheduleHealthCheck(s);}
     if(t.phase==='error'||t.phase==='offline'){
+      if(s.healthTimer)clearTimeout(s.healthTimer);s.healthTimer=null;
       s.tunnel=null;s.oauth.clear();
       if(AppState.currentState!=='background'&&s.attempts<3){
         const delay=15000*2**s.attempts++;
@@ -139,6 +157,17 @@ function startTunnel(s:Session){
     sync(s);
   }});
   if(live(s)&&epoch===s.epoch)s.tunnel=tunnel;else tunnel.close();
+}
+export async function verifiedIntegrationLink(id:string){
+  const s=current,tunnel=s?.tunnel;
+  if(!s||!tunnel||!await tunnel.recheck()||!live(s)||s.tunnel!==tunnel||!s.origin||!s.integrations.has(id))throw Error('Link indisponível. Aguarde a reconexão do túnel.');
+  return s.origin+'/mcp/'+id;
+}
+export async function reconnectEmbedded(){
+  const s=current;if(!s||s.closed)throw Error('MCP desativado.');
+  if(s.tunnel){if(await s.tunnel.recheck())return;if(!live(s))return;}
+  if(s.retry)clearTimeout(s.retry);s.retry=null;s.attempts=0;
+  if(!s.tunnel)startTunnel(s);
 }
 export async function saveEmbeddedIntegration(name:string,policy:Policy,id?:string){
   if(!current)throw Error('MCP desativado.');add(current,name,policy,id);
