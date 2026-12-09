@@ -1,0 +1,85 @@
+appId: com.openfy.app
+---
+- launchApp:
+    clearState: true
+- openLink: openfy://library/settings
+- scrollUntilVisible:
+    element:
+      id: mcp-enabled-switch
+    direction: DOWN
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "MCP desabilitado"
+    timeout: 30000
+- tapOn:
+    id: mcp-enabled-switch
+- extendedWaitUntil:
+    visible: "MCP habilitado"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Servidor MCP ativo · túnel HTTPS verificado"
+    timeout: 120000
+- scrollUntilVisible:
+    element:
+      id: mcp-run-diagnostic
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: mcp-run-diagnostic
+- extendedWaitUntil:
+    visible:
+      id: mcp-diagnostic-result
+    timeout: 90000
+- scrollUntilVisible:
+    element: "HTTP loopback real: OK"
+    direction: DOWN
+    timeout: 30000
+- assertVisible: "HTTP loopback real: OK"
+- scrollUntilVisible:
+    element: "Comando MCP público: OK"
+    direction: DOWN
+    timeout: 30000
+- assertVisible: "Comando MCP público: OK"
+- takeScreenshot: mcp-ios-native-diagnostic
+- pressKey: Home
+- launchApp:
+    stopApp: false
+- openLink: openfy://library/settings
+- scrollUntilVisible:
+    element:
+      id: mcp-enabled-switch
+    direction: DOWN
+    timeout: 30000
+- assertVisible: "MCP habilitado"
+- stopApp
+- launchApp:
+    stopApp: false
+- openLink: openfy://library/settings
+- scrollUntilVisible:
+    element:
+      id: mcp-enabled-switch
+    direction: DOWN
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "MCP habilitado"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Servidor MCP ativo · túnel HTTPS verificado"
+    timeout: 120000
+- tapOn:
+    id: mcp-enabled-switch
+- extendedWaitUntil:
+    visible: "MCP desabilitado"
+    timeout: 30000
+- stopApp
+- launchApp:
+    stopApp: false
+- openLink: openfy://library/settings
+- scrollUntilVisible:
+    element:
+      id: mcp-enabled-switch
+    direction: DOWN
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "MCP desabilitado"
+    timeout: 30000

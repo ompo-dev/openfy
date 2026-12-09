@@ -11,7 +11,8 @@ module.exports = {
     scheme: 'openfy',
     userInterfaceStyle: 'automatic',
     updates: {
-      enabled: true,
+      // Simulator smoke tests must exercise this commit, not download an older OTA.
+      enabled: process.env.OPENFY_IOS_SIMULATOR_SMOKE !== '1',
       url: 'https://u.expo.dev/33b0281a-b127-47fe-ab16-e94caf272493',
       disableAntiBrickingMeasures: true,
       // Start the installed bundle first so update progress is visible in-app.

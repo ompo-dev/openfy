@@ -34,8 +34,8 @@ async function readPreference():Promise<Preference|null>{
 }
 const persist=(enabled:boolean,profiles:Profile[])=>AsyncStorage.setItem(preferenceKey,JSON.stringify({version:1,enabled,profiles}));
 const profileOf=({id,name,policy,createdAt}:Internal):Profile=>({id,name,policy,createdAt});
-type State={enabled:boolean;phase:'disabled'|'connecting'|'connected'|'offline'|'error';message:string;integrations:Integration[];approvals:Approval[];localAddress:string|null};
-let state:State={enabled:false,phase:'disabled',message:'Desativado',integrations:[],approvals:[],localAddress:null};
+type State={enabled:boolean;restored:boolean;phase:'disabled'|'connecting'|'connected'|'offline'|'error';message:string;integrations:Integration[];approvals:Approval[];localAddress:string|null;nativePhase:'idle'|'starting'|'ready'|'error';nativeError:string|null};
+let state:State={enabled:false,restored:false,phase:'disabled',message:'Desativado',integrations:[],approvals:[],localAddress:null,nativePhase:'idle',nativeError:null};
 const subscribers=new Set<()=>void>();
 export const getEmbeddedState=()=>state;
 export const subscribeEmbedded=(fn:()=>void)=>{subscribers.add(fn);return ()=>{subscribers.delete(fn);};};
@@ -62,6 +62,10 @@ type Session={
   starting:boolean;
   nativeReady:boolean;
   cancelNativeStart:(()=>void)|null;
+  nativeStarting:boolean;
+  nativeRetry:ReturnType<typeof setTimeout>|null;
+  nativeAttempts:number;
+  diagnostic:Internal|null;
 };
 let current:Session|null=null,previous:Session|null=null;
 const live=(s:Session)=>current===s&&!s.closed;
@@ -78,16 +82,20 @@ function makeIntegration(s:Session,name:string,policy:Policy,id?:string){
   return value;
 }
 const profilesOf=(s:Session)=>[...s.integrations.values()].map(profileOf);
+function stopNative(s:Session){
+  if(s.nativeRetry)clearTimeout(s.nativeRetry);s.nativeRetry=null;
+  const server=s.server;s.server=null;s.nativeReady=false;
+  s.cancelNativeStart?.();s.cancelNativeStart=null;
+  for(const socket of s.sockets){try{socket.destroy();}catch{}}
+  s.sockets.clear();try{server?.close();}catch{}
+}
 function stopTransport(s:Session){
   s.epoch++;
   if(s.retry)clearTimeout(s.retry);s.retry=null;
   if(s.healthTimer)clearTimeout(s.healthTimer);s.healthTimer=null;
   const tunnel=s.tunnel;s.tunnel=null;tunnel?.close();
   s.origin=null;
-  const server=s.server;s.server=null;s.nativeReady=false;
-  s.cancelNativeStart?.();s.cancelNativeStart=null;
-  for(const socket of s.sockets){try{socket.destroy();}catch{}}
-  s.sockets.clear();try{server?.close();}catch{}
+  stopNative(s);
 }
 function closeSession(s:Session){
   s.closed=true;s.protocol.stop();stopTransport(s);s.subscription?.remove();
@@ -98,7 +106,7 @@ export function disableEmbedded(){
     const s=current;
     const profiles=s?profilesOf(s):(await readPreference())?.profiles??[];
     current=null;if(s)closeSession(s);
-    publish({enabled:false,phase:'disabled',message:'Servidor e túnel encerrados. Comandos iniciados podem terminar.',integrations:[],approvals:[],localAddress:null});
+    publish({enabled:false,restored:true,phase:'disabled',message:'Servidor e túnel encerrados. Comandos iniciados podem terminar.',integrations:[],approvals:[],localAddress:null,nativePhase:'idle',nativeError:null});
     await persist(false,profiles);
   });
 }
@@ -133,17 +141,18 @@ async function startNative(s:Session){
       clearTimeout(timer);
       if(!live(s)||s.server!==server)return;
       if(!s.nativeReady){finish(e instanceof Error?e:Error(String(e)));return;}
-      recoverTransport(s,'Servidor local interrompido; tentando recuperar.');
+      recoverNative(s,'Listener TCP interrompido.');
     });
     server.on('close',()=>{
-      if(live(s)&&s.server===server&&s.nativeReady)recoverTransport(s,'Servidor local encerrado; tentando recuperar.');
+      if(live(s)&&s.server===server&&s.nativeReady)recoverNative(s,'Listener TCP encerrado.');
     });
     server.listen({host:'127.0.0.1',port:0},()=>{
       clearTimeout(timer);
       const address=server.address();
       if(!live(s)||s.server!==server||!address?.port){try{server.close();}catch{}reject(Error('Porta local indisponível.'));return;}
       s.nativeReady=true;
-      publish({localAddress:'http://127.0.0.1:'+address.port});finish();
+      s.nativeAttempts=0;
+      publish({localAddress:'http://127.0.0.1:'+address.port,nativePhase:'ready',nativeError:null});finish();
     });
   });
 }
@@ -152,12 +161,12 @@ function startSession(profiles:Profile[]){
   const nonce=Crypto.randomUUID();
   const commands=createOpenfyCommands();
   let s:Session;
-  const getIntegration=(id:string)=>integrations.get(id);
+  const getIntegration=(id:string)=>integrations.get(id)??(s?.diagnostic?.id===id?s.diagnostic:undefined);
   const oauth=createEmbeddedOAuth({random,uuid:Crypto.randomUUID,digest,getIntegration,onChange:()=>{if(s)sync(s);}});
   const protocol=createEmbeddedServer({execute:commands,getIntegration,healthNonce:nonce,isEnabled:()=>live(s),authorize:oauth.authorize});
-  s={integrations,protocol,oauth,server:null,sockets:new Set(),tunnel:null,subscription:null,origin:null,lastOrigin:null,nonce,closed:false,epoch:0,retry:null,healthTimer:null,attempts:0,clientId:Crypto.randomUUID(),starting:false,nativeReady:false,cancelNativeStart:null};
+  s={integrations,protocol,oauth,server:null,sockets:new Set(),tunnel:null,subscription:null,origin:null,lastOrigin:null,nonce,closed:false,epoch:0,retry:null,healthTimer:null,attempts:0,clientId:Crypto.randomUUID(),starting:false,nativeReady:false,cancelNativeStart:null,nativeStarting:false,nativeRetry:null,nativeAttempts:0,diagnostic:null};
   current=s;
-  publish({enabled:true,phase:'connecting',message:'Iniciando servidor MCP no Openfy…',integrations:[],approvals:[],localAddress:null});
+  publish({enabled:true,restored:true,phase:'connecting',message:'Iniciando servidor MCP no Openfy…',integrations:[],approvals:[],localAddress:null,nativePhase:'idle',nativeError:null});
   sync(s);
   s.subscription=AppState.addEventListener('change',next=>{
     // Switching to the OAuth browser or AI must not revoke the link.
@@ -166,8 +175,10 @@ function startSession(profiles:Profile[]){
     if(next==='background'){
       if(s.healthTimer)clearTimeout(s.healthTimer);s.healthTimer=null;
       if(s.retry)clearTimeout(s.retry);s.retry=null;
+      if(s.nativeRetry)clearTimeout(s.nativeRetry);s.nativeRetry=null;
     }
     if(next==='active'){
+      void ensureNative(s);
       if(s.tunnel){void s.tunnel.recheck();}
       else {if(s.retry)clearTimeout(s.retry);s.retry=null;void connect(s);}
     }
@@ -191,6 +202,7 @@ export function restoreEmbedded(){
       const saved=await readPreference();
       if(saved?.enabled)startSession(saved.profiles);
     }catch{publish({phase:'error',message:'Não foi possível restaurar as preferências MCP.'});}
+    finally{publish({restored:true});}
   });
 }
 function scheduleRetry(s:Session){
@@ -202,16 +214,36 @@ function scheduleRetry(s:Session){
 }
 function recoverTransport(s:Session,message:string){
   if(!live(s))return;
-  stopTransport(s);
-  publish({phase:'error',message,localAddress:null});sync(s);
+  s.epoch++;
+  s.tunnel?.close();s.tunnel=null;s.origin=null;
+  if(s.healthTimer)clearTimeout(s.healthTimer);s.healthTimer=null;
+  publish({phase:'error',message});sync(s);
   scheduleRetry(s);
+}
+function recoverNative(s:Session,message:string){
+  if(!live(s))return;
+  stopNative(s);
+  publish({nativePhase:'error',nativeError:message,localAddress:null});
+  if(AppState.currentState==='background')return;
+  const delay=Math.min(300000,15000*2**Math.min(s.nativeAttempts++,5));
+  s.nativeRetry=setTimeout(()=>{s.nativeRetry=null;void ensureNative(s);},delay);
+}
+async function ensureNative(s:Session){
+  if(Platform.OS==='web'||!live(s)||s.nativeStarting||s.nativeReady||AppState.currentState==='background')return;
+  if(s.nativeRetry)clearTimeout(s.nativeRetry);s.nativeRetry=null;
+  s.nativeStarting=true;publish({nativePhase:'starting',nativeError:null});
+  try{await startNative(s);}
+  catch(e){if(live(s))recoverNative(s,e instanceof Error?e.message:'Falha no listener TCP.');}
+  finally{s.nativeStarting=false;}
 }
 async function connect(s:Session){
   if(!live(s)||s.starting||s.tunnel||AppState.currentState==='background')return;
   s.starting=true;
   try{
-    if(Platform.OS!=='web')await startNative(s);
-    if(live(s)&&(Platform.OS==='web'||s.nativeReady))startTunnel(s);
+    // The public relay calls the in-app HTTP handler directly, not the TCP
+    // listener. A native bind failure must never take down a healthy tunnel.
+    void ensureNative(s);
+    if(live(s))startTunnel(s);
   }catch(e){
     if(live(s))recoverTransport(s,e instanceof Error?e.message:'Falha ao iniciar servidor MCP; tentando recuperar.');
   }finally{s.starting=false;}
@@ -260,6 +292,7 @@ export async function verifiedIntegrationLink(id:string){
 }
 export async function reconnectEmbedded(){
   const s=current;if(!s||s.closed)throw Error('MCP desativado.');
+  void ensureNative(s);
   if(s.tunnel){if(await s.tunnel.recheck())return;if(!live(s))return;}
   if(s.retry)clearTimeout(s.retry);s.retry=null;s.attempts=0;
   if(!s.tunnel)await connect(s);
@@ -282,4 +315,62 @@ export function revokeEmbeddedIntegration(id:string){
 }
 export async function decideEmbeddedApproval(a:Approval,approve:boolean){
   if(!current)throw Error('MCP desativado.');current.oauth.decide(a.id,a.code,approve);sync(current);
+}
+/** Executes from the actual device using its native networking stack.
+ * An ephemeral integration has zero data tools and is never persisted. */
+export async function diagnoseEmbedded():Promise<string>{
+  const s=current;
+  const lines=[
+    'Plataforma: '+Platform.OS+' '+String(Platform.Version),
+    'AppState: '+String(AppState.currentState),
+    'Preferência: '+(state.enabled?'habilitada':'desabilitada'),
+    'Estado: '+state.phase,
+    'Listener TCP: '+state.nativePhase,
+    'Tentativas do túnel: '+(s?.attempts??0),
+    'Perfis: '+state.integrations.length,
+  ];
+  if(!s||!live(s))return lines.join('\n');
+  if(s.diagnostic)return lines.concat('Diagnóstico já em andamento.').join('\n');
+  const fixture:Internal={id:Crypto.randomUUID(),token:random(),name:'Diagnostic',policy:normalizePolicy({}),createdAt:Date.now(),lastAccess:null};
+  s.diagnostic=fixture;
+  const call=async(url:string,options:RequestInit={})=>{
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
+    try{return await fetch(url,{...options,signal:controller.signal,redirect:'error',cache:'no-store',credentials:'omit'});}
+    finally{clearTimeout(timer);}
+  };
+  const check=async(label:string,fn:()=>Promise<boolean>)=>{
+    try{lines.push(label+': '+(await fn()?'OK':'FALHOU'));}
+    catch{lines.push(label+': FALHOU (rede ou resposta inválida)');}
+  };
+  try{
+    const local=state.localAddress;
+    if(local)await check('HTTP loopback real',async()=>{
+      const probe=Crypto.randomUUID(),r=await call(local+'/health?probe='+probe);
+      const data=await r.json();return r.ok&&data.nonce===s.nonce&&data.probe===probe;
+    });
+    const tunnel=s.tunnel;
+    if(!tunnel||!await tunnel.recheck()||!live(s)||s.tunnel!==tunnel||!s.origin)return lines.concat('HTTPS público: INDISPONÍVEL').join('\n');
+    const origin=s.origin,resource=origin+'/mcp/'+fixture.id;
+    lines.push('HTTPS público: OK');
+    await check('Descoberta OAuth pública',async()=>{
+      const r=await call(origin+'/.well-known/oauth-protected-resource/mcp/'+fixture.id);
+      const data=await r.json();return r.ok&&data.resource===resource;
+    });
+    const rpc=(method:string,params:object,auth:boolean)=>call(resource,{method:'POST',headers:{'content-type':'application/json',accept:'application/json, text/event-stream',...(auth?{authorization:'Bearer '+fixture.token}:{})},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
+    const initialize={protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'openfy-device-diagnostic',version:'1'}};
+    await check('Bloqueio sem autenticação',async()=>(await rpc('initialize',initialize,false)).status===401);
+    await check('Handshake MCP público',async()=>{
+      const r=await rpc('initialize',initialize,true),data=await r.json();
+      return r.ok&&data.result?.serverInfo?.name==='openfy-embedded';
+    });
+    await check('Ferramentas e isolamento',async()=>{
+      const r=await rpc('tools/list',{},true),data=await r.json();
+      return r.ok&&data.result?.tools?.length===1&&data.result.tools[0].name==='openfy_status';
+    });
+    await check('Comando MCP público',async()=>{
+      const r=await rpc('tools/call',{name:'openfy_status',arguments:{}},true),data=await r.json();
+      return r.ok&&data.result?.structuredContent?.result?.connected===true;
+    });
+    return lines.join('\n');
+  }finally{s.oauth.revoke(fixture.id);s.diagnostic=null;}
 }

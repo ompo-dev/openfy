@@ -16,6 +16,16 @@ A preferência habilitado/desabilitado e os perfis (UUID, nome, permissões e da
 
 Desabilitar manualmente encerra os recursos, invalida as autorizações e persiste a opção desligada; os perfis são preservados. Perfis revogados não são recriados automaticamente. As versões anteriores não persistiam o opt-in: após atualizar, pode ser necessário habilitar o MCP uma última vez.
 
+### Revisão iOS 3 — diagnóstico e teste no runtime Apple
+
+O listener TCP loopback e a rota pública são recursos independentes. O túnel entrega HTTP diretamente ao servidor embarcado no processo do aplicativo; uma falha de bind ou encerramento do listener nativo não deve destruir uma conexão pública saudável. O listener tenta se recuperar em paralelo. A interface distingue preferência, estado da conexão e listener, e não permite alterar a preferência enquanto a restauração inicial está em andamento.
+
+Em Configurações → IA / MCP, **Testar MCP neste aparelho** executa requisições reais pelo fetch nativo do próprio dispositivo. Verifica HTTP loopback (quando disponível), saúde HTTPS com desafio, descoberta OAuth, bloqueio sem autorização, initialize, tools/list e tools/call de openfy_status. Usa uma integração diagnóstica efêmera sem acesso à biblioteca, playlists, mixes ou outras ferramentas, descartada ao terminar. Não imprime URL pública nem tokens. **Copiar diagnóstico** inclui versão, build nativo, runtime, identificador OTA, plataforma e resultados. O rótulo “MCP revisão iOS 3” permite distinguir a correção de bundles antigos.
+
+O workflow separado `openfy-ios-mcp-smoke.yml` compila o aplicativo Release com Xcode para iOS Simulator, desativa OTA somente nesse build de teste, instala e executa o fluxo Maestro `.maestro/ios-mcp.yaml`: habilitação, túnel HTTPS real, diagnóstico público, retorno do background, encerramento/reabertura e desativação persistida. Artefatos incluem relatório, screenshot e logs do simulador. A disponibilidade do provedor externo é parte do teste; se falhar, o teste deve falhar. O workflow não publica IPA nem altera a pipeline de release. Resultado no simulador não comprova execução em iPhone físico, especialmente suspensão prolongada, rede móvel e consumo energético.
+
+Referências Apple: https://developer.apple.com/documentation/UIKit/about-the-background-execution-sequence e https://developer.apple.com/documentation/Xcode/configuring-background-execution-modes. Não foi usado áudio silencioso, modo de background indevido ou exceção ATS global para manter um servidor indefinidamente ativo.
+
 ### Recuperação de endereço público (09/12/2026)
 
 Um WebSocket aparentemente aberto não garante que o endereço ainda esteja registrado no provedor. O Openfy verifica o endpoint público ao retornar ao primeiro plano, a cada 30 segundos em atividade e antes de copiar o link. A verificação usa um desafio novo e o nonce da sessão para evitar aceitar uma resposta antiga. Se falhar, o link é ocultado, a conexão inválida é encerrada e as tentativas de reconexão são retomadas. Há também um botão de reconexão manual. Requisições HTTP com métodos não suportados recebem 405 sem derrubar o túnel. O estado visual da conexão não é substituído pela mensagem de sucesso de cópia.

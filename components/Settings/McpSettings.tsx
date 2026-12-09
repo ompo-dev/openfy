@@ -1,7 +1,9 @@
 import * as React from 'react';
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import { enableEmbedded, disableEmbedded, getEmbeddedState, subscribeEmbedded, saveEmbeddedIntegration, revokeEmbeddedIntegration, decideEmbeddedApproval, verifiedIntegrationLink, reconnectEmbedded, type Integration } from '../../src/mcp/embeddedDevice';
+import * as Application from 'expo-application';
+import * as Updates from 'expo-updates';
+import { enableEmbedded, disableEmbedded, getEmbeddedState, subscribeEmbedded, saveEmbeddedIntegration, revokeEmbeddedIntegration, decideEmbeddedApproval, verifiedIntegrationLink, reconnectEmbedded, diagnoseEmbedded, type Integration } from '../../src/mcp/embeddedDevice';
 import { defaultPolicy, sections, type Mode, type Policy } from '../../src/mcp/permissions';
 
 const modes: {id:Mode;label:string}[]=[{id:'off',label:'Não'},{id:'read',label:'Ler'},{id:'write',label:'Editar'},{id:'full',label:'Total'}];
@@ -11,6 +13,7 @@ export function McpSettings(){
   const [busy,setBusy]=React.useState(false);
   const [notice,setNotice]=React.useState('');
   const [confirm,setConfirm]=React.useState<string|null>(null);
+  const [diagnostic,setDiagnostic]=React.useState('');
   const perform=async(action:()=>Promise<unknown>)=>{
     setBusy(true);setNotice('');
     try{await action();}catch(e){setNotice(e instanceof Error?e.message:'Não foi possível concluir.');}finally{setBusy(false);}
@@ -23,10 +26,22 @@ export function McpSettings(){
   return <View style={styles.container}>
     <View style={styles.row}>
       <View style={styles.flex}><Text style={styles.title}>Integração MCP</Text><Text style={styles.description}>Servidor no aparelho · túnel público Tunnelmole.</Text></View>
-      <Switch accessibilityLabel="Habilitar MCP" value={state.enabled} disabled={busy} onValueChange={toggle}/>
+      <Switch testID="mcp-enabled-switch" accessibilityLabel="Habilitar MCP" value={state.enabled} disabled={busy||!state.restored} onValueChange={toggle}/>
     </View>
-    <Text accessibilityLiveRegion="polite" style={styles.description}>{state.message}</Text>
+    <Text testID="mcp-connection-status" accessibilityLiveRegion="polite" style={styles.description}>{state.restored?state.message:'Restaurando configuração MCP…'}</Text>
+    <Text testID="mcp-opt-in-status" style={styles.description}>{state.restored?(state.enabled?'MCP habilitado':'MCP desabilitado'):'Carregando preferências'}</Text>
+    <Text style={styles.description}>MCP revisão iOS 3 · app {Application.nativeApplicationVersion??'web'} · build {Application.nativeBuildVersion??'web'}</Text>
+    {state.enabled&&state.nativePhase==='error'&&<Text style={styles.description}>Listener TCP local indisponível. O servidor MCP ainda pode responder pelo túnel.</Text>}
     {!!notice&&<Text accessibilityLiveRegion="polite" style={styles.description}>{notice}</Text>}
+    <Pressable testID="mcp-run-diagnostic" accessibilityRole="button" disabled={busy||!state.restored} style={styles.button} onPress={()=>void perform(async()=>{
+      setDiagnostic('');
+      const report=await diagnoseEmbedded();
+      setDiagnostic(['MCP revisão iOS 3','App: '+Application.nativeApplicationVersion+' / build '+Application.nativeBuildVersion,'Runtime: '+Updates.runtimeVersion,'OTA: '+(Updates.updateId??'embedded'),report].join('\n'));
+    })}><Text style={styles.buttonText}>Testar MCP neste aparelho</Text></Pressable>
+    {!!diagnostic&&<View style={styles.panel}>
+      <View testID="mcp-diagnostic-result">{diagnostic.split('\n').map((line,index)=><Text key={index} selectable style={styles.description}>{line}</Text>)}</View>
+      <Pressable accessibilityRole="button" style={styles.button} onPress={()=>void perform(async()=>{await Clipboard.setStringAsync(diagnostic);setNotice('Diagnóstico copiado.');})}><Text style={styles.buttonText}>Copiar diagnóstico</Text></Pressable>
+    </View>}
     {!state.enabled&&<Text style={styles.description}>Ao habilitar, o Openfy abre um túnel via serviço externo Tunnelmole, que encaminha as requisições HTTPS ao aplicativo. O serviço pode processar o tráfego e o endereço pode identificar seu IP público. Apenas integrações autorizadas podem acessar seus dados.</Text>}
     {state.enabled&&<>
       <Text style={styles.description}>O link identifica a integração. Para conectar, confirme no Openfy o código mostrado pela IA. Abra o aplicativo para receber comandos.</Text>

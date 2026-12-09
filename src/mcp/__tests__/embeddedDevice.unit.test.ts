@@ -2,7 +2,7 @@ import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import { createTunnel } from '../tunnelTransport';
-import { enableEmbedded, disableEmbedded, getEmbeddedState, verifiedIntegrationLink, reconnectEmbedded, restoreEmbedded, saveEmbeddedIntegration, revokeEmbeddedIntegration } from '../embeddedDevice';
+import { enableEmbedded, disableEmbedded, getEmbeddedState, verifiedIntegrationLink, reconnectEmbedded, restoreEmbedded, saveEmbeddedIntegration, revokeEmbeddedIntegration, diagnoseEmbedded } from '../embeddedDevice';
 import { defaultPolicy } from '../permissions';
 
 jest.mock('expo-crypto',()=>({
@@ -131,7 +131,7 @@ it('never turns off on tunnel failure, even after exceeding the old three-retry 
   expect(JSON.parse((await AsyncStorage.getItem(preferenceKey))!).enabled).toBe(true);
 });
 
-it('recovers a native TCP listener failure without disabling the preference or deleting profiles',async()=>{
+it('recovers a native TCP listener failure without disabling or interrupting the public tunnel',async()=>{
   Object.defineProperty(Platform,'OS',{configurable:true,value:'ios'});
   await enableEmbedded();
   await jest.advanceTimersByTimeAsync(0);
@@ -141,11 +141,12 @@ it('recovers a native TCP listener failure without disabling the preference or d
   const id=getEmbeddedState().integrations[0].id;
   mockNativeServers[0].emit('error',Error('TCP connection lost'));
   expect(getEmbeddedState().enabled).toBe(true);
-  expect(getEmbeddedState().phase).toBe('error');
-  expect(getEmbeddedState().integrations[0]).toMatchObject({id,url:''});
+  expect(getEmbeddedState().nativePhase).toBe('error');
+  expect(getEmbeddedState().phase).toBe('connected');
+  expect(getEmbeddedState().integrations[0]).toMatchObject({id,url:fakeOrigin+'/mcp/'+id});
   await jest.advanceTimersByTimeAsync(15000);
   expect(mockNativeServers).toHaveLength(2);
-  options.onState({phase:'connected',origin:fakeOrigin});
+  expect(makeTunnel).toHaveBeenCalledTimes(1);
   expect(getEmbeddedState().phase).toBe('connected');
   expect(getEmbeddedState().enabled).toBe(true);
 });
@@ -166,8 +167,9 @@ it('keeps opt-in on initial native bind failure and retries successfully',async(
   mockFailNativeStart=true;
   await enableEmbedded();
   await jest.advanceTimersByTimeAsync(0);
-  expect(getEmbeddedState()).toMatchObject({enabled:true,phase:'error',localAddress:null});
-  expect(makeTunnel).not.toHaveBeenCalled();
+  expect(getEmbeddedState()).toMatchObject({enabled:true,phase:'connecting',nativePhase:'error',localAddress:null});
+  expect(makeTunnel).toHaveBeenCalledTimes(1);
+  options.onState({phase:'connected',origin:fakeOrigin});
   expect(JSON.parse((await AsyncStorage.getItem(preferenceKey))!).enabled).toBe(true);
   mockFailNativeStart=false;
   await jest.advanceTimersByTimeAsync(15000);
@@ -175,4 +177,24 @@ it('keeps opt-in on initial native bind failure and retries successfully',async(
   expect(makeTunnel).toHaveBeenCalledTimes(1);
   options.onState({phase:'connected',origin:fakeOrigin});
   expect(getEmbeddedState()).toMatchObject({enabled:true,phase:'connected'});
+});
+
+it('diagnostic uses isolated temporary integration and does not expose library tools',async()=>{
+  await enableEmbedded();
+  options.onState({phase:'connected',origin:fakeOrigin});
+  jest.mocked(Crypto.randomUUID).mockReturnValueOnce('22222222-2222-4222-8222-222222222222');
+  const fetchMock=jest.spyOn(global,'fetch').mockImplementation(async(url,init)=>{
+    const parsed=new URL(String(url));
+    const r=await options.handle({method:init?.method??'GET',path:parsed.pathname+parsed.search,headers:Object.fromEntries(Object.entries(init?.headers??{}).map(([k,v])=>[k.toLowerCase(),String(v)])),body:init?.body?JSON.parse(String(init.body)):undefined},fakeOrigin);
+    return {ok:r.status>=200&&r.status<300,status:r.status,json:async()=>r.body} as Response;
+  });
+  try{
+    const result=await diagnoseEmbedded();
+    expect(result).toContain('Handshake MCP público: OK');
+    expect(result).toContain('Ferramentas e isolamento: OK');
+    expect(result).toContain('Comando MCP público: OK');
+    expect(result).not.toContain('FALHOU');
+    expect(getEmbeddedState().integrations).toHaveLength(1);
+    expect((await options.handle({method:'POST',path:'/mcp/22222222-2222-4222-8222-222222222222',headers:{}},fakeOrigin)).status).toBe(404);
+  }finally{fetchMock.mockRestore();}
 });

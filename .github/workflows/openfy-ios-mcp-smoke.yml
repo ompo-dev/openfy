@@ -1,0 +1,87 @@
+name: Openfy MCP - iOS Simulator
+on:
+  push:
+    branches: [main, codex/bitchord-integration]
+    paths:
+      - 'src/mcp/**'
+      - 'components/Settings/McpSettings.tsx'
+      - 'app/_layout.tsx'
+      - '.maestro/ios-mcp.yaml'
+      - '.github/workflows/openfy-ios-mcp-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-mcp-smoke-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ios-native-smoke:
+    runs-on: macos-26
+    timeout-minutes: 70
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_PUBLIC_LOCAL_AUDIO_ONLY: 'true'
+      EXPO_PUBLIC_ENABLE_FEED: 'false'
+      YOUTUBE_DL_SKIP_DOWNLOAD: 'true'
+      OPENFY_IOS_SIMULATOR_SMOKE: '1'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Xcode e simulador Apple
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_26.6.app/Contents/Developer
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
+          UDID="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1]))["devices"]; print(next(x["udid"] for k in sorted(d, reverse=True) for x in d[k] if x["isAvailable"] and x["name"].startswith("iPhone")))' "$RUNNER_TEMP/devices.json")"
+          echo "SIM_UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+      - run: npm ci --legacy-peer-deps
+      - run: npx expo prebuild --platform ios --clean --no-install
+      - run: cd ios && pod install
+      - name: Compilar aplicativo iOS Release para simulador
+        run: |
+          set -euo pipefail
+          WORKSPACE="$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit)"
+          SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
+          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release \
+            -sdk iphonesimulator -destination "id=$SIM_UDID" \
+            -derivedDataPath "$RUNNER_TEMP/openfy-sim" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO \
+            ONLY_ACTIVE_ARCH=YES build 2>&1 | tee "$RUNNER_TEMP/ios-sim-build.log"
+          APP="$(find "$RUNNER_TEMP/openfy-sim/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)"
+          test -n "$APP"
+          xcrun simctl install "$SIM_UDID" "$APP"
+      - name: Instalar Maestro 2.13.0
+        run: |
+          curl -fL --retry 3 https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.13.0/maestro.zip -o "$RUNNER_TEMP/maestro.zip"
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+      - name: Executar fluxo MCP no iOS nativo (túnel público, background e reinício)
+        run: |
+          mkdir -p "$RUNNER_TEMP/mcp-ios-results"
+          maestro --device "$SIM_UDID" test .maestro/ios-mcp.yaml --format junit --output "$RUNNER_TEMP/mcp-ios-results/results.xml" --debug-output "$RUNNER_TEMP/mcp-ios-results"
+      - name: Capturar diagnóstico do simulador
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/mcp-ios-results"
+          if [ -n "${SIM_UDID:-}" ]; then
+            xcrun simctl io "$SIM_UDID" screenshot "$RUNNER_TEMP/mcp-ios-results/final.png" || true
+            xcrun simctl spawn "$SIM_UDID" log show --last 10m --predicate 'process == "Openfy"' > "$RUNNER_TEMP/mcp-ios-results/device.log" || true
+            xcrun simctl terminate "$SIM_UDID" com.openfy.app || true
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mcp-ios-native-results
+          path: |
+            ${{ runner.temp }}/mcp-ios-results
+            ${{ runner.temp }}/ios-sim-build.log
+          retention-days: 7
