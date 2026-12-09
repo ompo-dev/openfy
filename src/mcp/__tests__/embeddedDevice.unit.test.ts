@@ -1,7 +1,9 @@
 import { AppState, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import { createTunnel } from '../tunnelTransport';
-import { enableEmbedded, disableEmbedded, getEmbeddedState, verifiedIntegrationLink, reconnectEmbedded } from '../embeddedDevice';
+import { enableEmbedded, disableEmbedded, getEmbeddedState, verifiedIntegrationLink, reconnectEmbedded, restoreEmbedded, saveEmbeddedIntegration, revokeEmbeddedIntegration } from '../embeddedDevice';
+import { defaultPolicy } from '../permissions';
 
 jest.mock('expo-crypto',()=>({
   randomUUID:jest.fn(()=> '11111111-1111-4111-8111-111111111111'),
@@ -16,8 +18,27 @@ let options:Options;
 let tunnel:ReturnType<typeof createTunnel>;
 const fakeOrigin='https://fixture.tunnelmole.net';
 const originalOS=Platform.OS;
+const preferenceKey='openfy.mcp.embedded.preference.v1';
+const mockNativeServers:any[]=[];
+let mockFailNativeStart=false;
+jest.mock('react-native-tcp-socket',()=>({
+  createServer:()=>{
+    const listeners:Record<string,(...args:any[])=>void>={};
+    const server={
+      on:jest.fn((event:string,fn:(...args:any[])=>void)=>{listeners[event]=fn;}),
+      listen:jest.fn((_options:unknown,ready:()=>void)=>{if(mockFailNativeStart)listeners.error?.(Error('Bind failed'));else ready();}),
+      address:()=>({port:12345}),
+      close:jest.fn(()=>listeners.close?.()),
+      emit:(event:string,...args:any[])=>listeners[event]?.(...args),
+    };
+    mockNativeServers.push(server);return server;
+  },
+}));
 
-beforeEach(()=>{
+beforeEach(async()=>{
+  await AsyncStorage.clear();
+  mockNativeServers.length=0;
+  mockFailNativeStart=false;
   jest.useFakeTimers();
   Object.defineProperty(Platform,'OS',{configurable:true,value:'web'});
   jest.spyOn(AppState,'addEventListener').mockImplementation((_event,callback)=>{
@@ -77,4 +98,81 @@ it('hides an unavailable link, rejects copying, and reconnects without restartin
   await disableEmbedded();
   jest.advanceTimersByTime(120000);
   expect(makeTunnel.mock.calls.length).toBe(count);
+});
+
+it('restores opt-in and saved profiles after restart without persisting credentials',async()=>{
+  await enableEmbedded();
+  const id=getEmbeddedState().integrations[0].id;
+  await saveEmbeddedIntegration('Meu perfil',{...defaultPolicy(),playlists:'write'},id);
+  const saved=await AsyncStorage.getItem(preferenceKey);
+  expect(JSON.parse(saved!)).toEqual({version:1,enabled:true,profiles:[{id,name:'Meu perfil',policy:{...defaultPolicy(),playlists:'write'},createdAt:expect.any(Number)}]});
+  expect(saved).not.toContain('token');
+  expect(saved).not.toContain('tunnelmole');
+  await disableEmbedded();
+  await AsyncStorage.setItem(preferenceKey,saved!); // Simulate process restart after opt-in.
+  await restoreEmbedded();
+  expect(getEmbeddedState().enabled).toBe(true);
+  expect(getEmbeddedState().integrations[0]).toMatchObject({id,name:'Meu perfil',authorized:0});
+  await disableEmbedded();
+  await restoreEmbedded();
+  expect(getEmbeddedState().enabled).toBe(false);
+});
+
+it('never turns off on tunnel failure, even after exceeding the old three-retry limit',async()=>{
+  await enableEmbedded();
+  const id=getEmbeddedState().integrations[0].id;
+  for(const delay of [15000,30000,60000,120000,240000,300000]){
+    options.onState({phase:'error',origin:null,message:'Network unavailable'});
+    expect(getEmbeddedState().enabled).toBe(true);
+    expect(getEmbeddedState().integrations[0].id).toBe(id);
+    jest.advanceTimersByTime(delay);
+  }
+  expect(makeTunnel).toHaveBeenCalledTimes(7);
+  expect(JSON.parse((await AsyncStorage.getItem(preferenceKey))!).enabled).toBe(true);
+});
+
+it('recovers a native TCP listener failure without disabling the preference or deleting profiles',async()=>{
+  Object.defineProperty(Platform,'OS',{configurable:true,value:'ios'});
+  await enableEmbedded();
+  await jest.advanceTimersByTimeAsync(0);
+  expect(mockNativeServers).toHaveLength(1);
+  expect(getEmbeddedState().localAddress).toBe('http://127.0.0.1:12345');
+  options.onState({phase:'connected',origin:fakeOrigin});
+  const id=getEmbeddedState().integrations[0].id;
+  mockNativeServers[0].emit('error',Error('TCP connection lost'));
+  expect(getEmbeddedState().enabled).toBe(true);
+  expect(getEmbeddedState().phase).toBe('error');
+  expect(getEmbeddedState().integrations[0]).toMatchObject({id,url:''});
+  await jest.advanceTimersByTimeAsync(15000);
+  expect(mockNativeServers).toHaveLength(2);
+  options.onState({phase:'connected',origin:fakeOrigin});
+  expect(getEmbeddedState().phase).toBe('connected');
+  expect(getEmbeddedState().enabled).toBe(true);
+});
+
+it('does not recreate revoked profiles on restart',async()=>{
+  await enableEmbedded();
+  await revokeEmbeddedIntegration(getEmbeddedState().integrations[0].id);
+  const saved=await AsyncStorage.getItem(preferenceKey);
+  expect(JSON.parse(saved!).profiles).toEqual([]);
+  await disableEmbedded();
+  await AsyncStorage.setItem(preferenceKey,saved!);
+  await restoreEmbedded();
+  expect(getEmbeddedState().enabled).toBe(true);
+  expect(getEmbeddedState().integrations).toEqual([]);
+});
+it('keeps opt-in on initial native bind failure and retries successfully',async()=>{
+  Object.defineProperty(Platform,'OS',{configurable:true,value:'ios'});
+  mockFailNativeStart=true;
+  await enableEmbedded();
+  await jest.advanceTimersByTimeAsync(0);
+  expect(getEmbeddedState()).toMatchObject({enabled:true,phase:'error',localAddress:null});
+  expect(makeTunnel).not.toHaveBeenCalled();
+  expect(JSON.parse((await AsyncStorage.getItem(preferenceKey))!).enabled).toBe(true);
+  mockFailNativeStart=false;
+  await jest.advanceTimersByTimeAsync(15000);
+  expect(mockNativeServers).toHaveLength(2);
+  expect(makeTunnel).toHaveBeenCalledTimes(1);
+  options.onState({phase:'connected',origin:fakeOrigin});
+  expect(getEmbeddedState()).toMatchObject({enabled:true,phase:'connected'});
 });

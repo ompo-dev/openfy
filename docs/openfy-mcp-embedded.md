@@ -8,7 +8,13 @@ Integrações UUID independentes e as 59 ferramentas existentes, com nove grupos
 
 O túnel exige HTTPS, o cliente verifica o hostname do provedor e o cabeçalho de protocolo encaminhado. Há limites de mensagens, conexões, solicitações pendentes e IDs de entrega. O servidor local rejeita hosts não loopback e framing ambíguo. A aplicação não expõe outras portas nem filesystem. O relay externo termina TLS: não é criptografia ponta a ponta contra o operador do relay.
 
-O link não é permanente. O iOS pode suspender conexões quando o app vai para segundo plano. A troca de app não revoga imediatamente a sessão; após uma desconexão, são realizadas tentativas limitadas com espera progressiva e nova verificação. A URL pode mudar, exigindo nova autorização. Fechar/desabilitar o Openfy revoga a sessão em memória. Um provedor gratuito pode limitar, recusar ou interromper túneis.
+O link não é permanente. O iOS pode suspender conexões quando o app vai para segundo plano. A troca de app não revoga imediatamente a sessão; após uma desconexão, são realizadas tentativas com espera progressiva (até cinco minutos entre tentativas) e nova verificação. A URL pode mudar, exigindo nova autorização. Fechar/desabilitar o Openfy revoga a sessão em memória. Um provedor gratuito pode limitar, recusar ou interromper túneis.
+
+### Persistência da opção habilitada
+
+A preferência habilitado/desabilitado e os perfis (UUID, nome, permissões e data de criação) são persistidos no AsyncStorage. Ao iniciar após a verificação OTA, o Openfy restaura apenas a opção explicitamente habilitada pelo usuário. O servidor TCP e o túnel são recursos transitórios, recuperados sem mudar a preferência nem apagar os perfis. Falhas durante o bind, erros do listener ou indisponibilidade do provedor não equivalem a desligamento manual. As tentativas automáticas são pausadas em segundo plano e retomadas ao retornar ao aplicativo. Se o hostname continuar igual dentro da mesma sessão, preservam-se as autorizações ainda válidas; um hostname diferente invalida as autorizações antigas. Os tokens, segredos e URLs temporárias não são persistidos. Reiniciar o processo exige nova autorização e pode gerar um novo endereço.
+
+Desabilitar manualmente encerra os recursos, invalida as autorizações e persiste a opção desligada; os perfis são preservados. Perfis revogados não são recriados automaticamente. As versões anteriores não persistiam o opt-in: após atualizar, pode ser necessário habilitar o MCP uma última vez.
 
 ### Recuperação de endereço público (09/12/2026)
 
@@ -23,5 +29,6 @@ Um novo hostname precisa ser atualizado nos clientes que armazenam a URL anterio
 - `node scripts/test-embedded-mcp-public.mjs`: com o SDK de referência instalado em `gateway/node_modules`, testa HTTPS público, descoberta OAuth, autorização PKCE, handshake MCP, listagem de ferramentas, comando sintético, revalidação e revogação. Não requer um gateway em execução.
 - `node scripts/test-mcp-web.mjs`: browser isolado com biblioteca fictícia; inicia o túnel no Openfy e verifica o fluxo público. Não usa a biblioteca pessoal.
 - `npm run typecheck`.
+- `npm test -- --runInBand src/mcp`: inclui regressões de persistência, falha inicial e interrupção do listener TCP simulado, reconexão após seis falhas consecutivas, revogação e restauração de perfis.
 
 Para iOS/Android o módulo nativo react-native-tcp-socket foi incluído; o runtime appVersion mudou para 1.0.5. É necessário um IPA/APK novo, não apenas OTA de 1.0.4. A compilação e execução em iPhone físico precisam ser verificadas.

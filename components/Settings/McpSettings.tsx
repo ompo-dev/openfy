@@ -57,7 +57,7 @@ export function McpSettings(){
         <View style={styles.row}><Pressable style={styles.button} onPress={()=>setDraft(null)}><Text style={styles.buttonText}>Cancelar</Text></Pressable>
           <Pressable accessibilityRole="button" disabled={busy||!draft.name.trim()} style={[styles.button,(!draft.name.trim()||busy)&&styles.disabled]} onPress={()=>void perform(async()=>{await saveEmbeddedIntegration(draft.name,draft.policy,draft.id);setDraft(null);})}><Text style={styles.buttonText}>Salvar integração</Text></Pressable></View>
       </View>:<Pressable accessibilityRole="button" disabled={busy||state.phase==='connecting'} style={styles.button} onPress={()=>edit()}><Text style={styles.buttonText}>+ Nova integração</Text></Pressable>}
-      <Text style={styles.description}>Cada integração tem permissões próprias. Desabilitar encerra o túnel e revoga as autorizações. O iOS pode suspender a conexão em segundo plano. Ao reconectar, o endereço pode mudar e exigir nova autorização.</Text>
+      <Text style={styles.description}>A preferência e os perfis ficam salvos. Quedas de conexão não desabilitam o MCP. Desabilitar manualmente encerra o túnel e revoga as autorizações. O iOS pode suspender a conexão em segundo plano; ao reconectar ou reiniciar, o endereço pode mudar e exigir nova autorização.</Text>
     </>}
   </View>;
 }
